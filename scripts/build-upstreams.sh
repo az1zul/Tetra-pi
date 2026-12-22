@@ -51,13 +51,13 @@ TELIVE_DIR="$BASE_DIR/telive-2"
 # Keep upstream working trees free of local edits while pulling.
 unapply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  original_return=$(git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null | grep -F 'sid.mle_si.bs_service_details==0' || true)
-  if [ -n "$original_return" ]; then
+  if git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null | grep -Fq 'sid.mle_si.bs_service_details==0) return;'; then
     sed -i 's/sid.mle_si.bs_service_details==0) return -1;/sid.mle_si.bs_service_details==0) return;/' "$source_file"
   fi
   crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
-  if grep -Fq '#include <osmocom/core/talloc.h>' "$crypto_source" &&
-     ! git -C "$OSMO_DIR" show HEAD:src/crypto/tetra_crypto.c 2>/dev/null | grep -Fq '#include <osmocom/core/talloc.h>'; then
+  if git -C "$OSMO_DIR" show HEAD:src/crypto/tetra_crypto.c 2>/dev/null | grep -Fq '#include <osmocom/core/talloc.h>'; then
+    : # upstream already includes it; preserve it
+  else
     sed -i '/^#include <osmocom\/core\/talloc.h>$/d' "$crypto_source"
   fi
   makefile="$OSMO_DIR/src/Makefile"
