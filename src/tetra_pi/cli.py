@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import ctypes.util
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -25,7 +27,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="Laluan fail konfigurasi TOML.")
     parser.add_argument("--version", action="version", version=f"tetra-pi {__version__}")
     sub = parser.add_subparsers(dest="action", required=True)
-
     for action in ("validate", "doctor", "daemon", "start", "stop", "restart", "status", "logs", "config"):
         command = sub.add_parser(action)
         if action == "logs":
@@ -59,17 +60,27 @@ def _doctor(config_path: str) -> int:
     print(f"Platform: {sys.platform}")
     print(f"Konfigurasi: {config_path} ({'ada' if Path(config_path).is_file() else 'tiada'})")
 
-    tools = ("tetra-rtlsdr", "tetra-rx", "rxx", "rtl_test", "arecord", "ffmpeg", "oggenc", "systemctl", "journalctl")
+    tools = (
+        "tetra-rtlsdr", "tetra-rx", "tetra-pi-telive", "tplay",
+        "rtl_test", "aplay", "ffmpeg", "systemctl", "journalctl",
+    )
     for name in tools:
         location = shutil.which(name)
         print(f"{name}: {location if location else 'tidak dijumpai'}")
 
+    configured_paths = (
+        Path("/opt/tetra-pi/upstream/telive-2/rxx"),
+        Path("/opt/tetra-pi/upstream/telive-2/telive"),
+        Path("/tetra/bin/cdecoder"),
+        Path("/tetra/bin/sdecoder"),
+    )
+    for path in configured_paths:
+        print(f"{path}: {'ada' if path.exists() and os.access(path, os.X_OK) else 'tiada/tidak boleh execute'}")
+    print(f"libshout: {ctypes.util.find_library('shout') or 'tidak dijumpai'}")
+
     usb_path = Path("/dev/bus/usb")
     print(f"USB device tree: {'ada' if usb_path.exists() else 'tiada'} ({usb_path})")
-    if Path("/dev/snd").exists():
-        print("ALSA device tree: ada (/dev/snd)")
-    else:
-        print("ALSA device tree: tiada (/dev/snd)")
+    print(f"ALSA device tree: {'ada' if Path('/dev/snd').exists() else 'tiada'} (/dev/snd)")
 
     config = _load(config_path)
     if config is None:
@@ -107,9 +118,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.action == "doctor":
         return _doctor(args.config)
     if args.action == "config":
-        path = Path(args.config).expanduser()
         try:
-            print(path.read_text(encoding="utf-8"), end="")
+            print(Path(args.config).expanduser().read_text(encoding="utf-8"), end="")
             return 0
         except OSError as exc:
             print(f"Tidak dapat membaca konfigurasi: {exc}", file=sys.stderr)
