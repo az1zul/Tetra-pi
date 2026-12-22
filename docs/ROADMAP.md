@@ -1,40 +1,27 @@
 # Roadmap
 
-## Phase 1 — Platform validation
-- [ ] Confirm target Pi model and 64-bit OS.
-- [ ] Record RTL-SDR chipset and driver versions.
-- [ ] Verify licenses and pin upstream revisions.
-- [ ] Build and smoke-test receiver and decoder independently.
+## Runtime foundation completed (0.2.0)
 
-## Phase 2 — Receive path
-- [ ] Establish stable RTL-SDR sample input.
-- [ ] Validate demodulator-to-decoder handoff.
-- [ ] Test decoder with lawful traffic.
-- [ ] Measure CPU, memory, and temperature.
-
-## Phase 3 — Audio
-- [ ] Identify exact decoded audio format.
-- [ ] Play through ALSA.
-- [ ] Add optional Icecast output.
-- [ ] Test independent output failure and recovery.
-
-## Phase 4 — Service and CLI
-- [x] Add configuration and validation.
-- [x] Implement start/stop/restart/status/logs.
-- [x] Add systemd unit and graceful shutdown.
-- [x] Add diagnostics and unit tests.
-
-## Phase 5 — Hardening
-- [ ] Long-duration soak test.
-- [ ] Test USB disconnect/reconnect.
-- [ ] Test Icecast outage/recovery.
-- [ ] Document installation and troubleshooting.
-
-## Runtime foundation completed (0.1.0)
-- [x] Python CLI, TOML configuration, and validation.
+- [x] Python CLI, TOML configuration and validation.
 - [x] Generic multi-stage subprocess pipeline with process supervision.
 - [x] systemd service template and non-destructive installer.
-- [x] Diagnostics and unit tests.
-- [ ] Validate the full receive path on the actual Raspberry Pi and RTL-SDR.
-- [ ] Implement TETRA signalling / Telive process integration.
-- [ ] Verify voice codec output and implement independent ALSA / Icecast sinks.
+- [x] Telive managed pseudo-terminal and UDP readiness gate.
+- [x] ACELP-to-PCM bridge using external `cdecoder` / `sdecoder`.
+- [x] Independent ALSA and optional Icecast output workers.
+- [x] Diagnostics and unit tests, including a local mock Icecast source test.
+
+## Next: target hardware validation
+
+- [ ] Build upstream dependencies on the actual Raspberry Pi.
+- [ ] Confirm RTL-SDR detection, stable sample stream and CPU usage.
+- [ ] Confirm decoder UDP output reaches Telive.
+- [ ] Verify ETSI codec output format and live clear-call playback.
+- [ ] Test actual ALSA device and audio permissions.
+- [ ] Test Icecast 2.4+ authentication, MP3 playback and reconnect behaviour.
+- [ ] Long-duration soak test and USB disconnect/reconnect handling.
+
+## Later improvements
+
+- [ ] Add structured runtime state for active calls and audio statistics.
+- [ ] Add optional recording rotation and retention policy.
+- [ ] Add multi-channel receiver configuration after single-channel stability is proven.
