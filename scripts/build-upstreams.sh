@@ -49,7 +49,6 @@ OSMO_DIR="$BASE_DIR/osmo-tetra-sq5bpf-2"
 TELIVE_DIR="$BASE_DIR/telive-2"
 
 # Keep upstream working trees free of local edits while pulling.
-# Keep upstream working trees free of local edits while pulling.
 unapply_osmo_compat_fix() {
   makefile="$OSMO_DIR/src/Makefile"
   if [ -d "$OSMO_DIR/.git" ] &&
@@ -76,7 +75,6 @@ unapply_osmo_compat_fix() {
   fi
 }
 
-unapply_osmo_compat_fix
 apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
