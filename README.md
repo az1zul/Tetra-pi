@@ -1,44 +1,65 @@
 # Tetra-pi
 
-Headless TETRA monitoring and audio distribution for Raspberry Pi.
+Headless TETRA receiver orchestration and audio distribution for Raspberry Pi.
 
-## Goals
-- Run on Raspberry Pi OS / Debian 13 without a desktop.
-- Support RTL-SDR reception.
-- Provide CLI controls and systemd service management.
-- Route decoded audio independently to a local ALSA speaker and an Icecast 2.4+ mount.
-- Keep receiver, decoder, audio routing, recording, and management modular.
+## Current release: 0.1.0 — runtime foundation
 
-## Status
-Planning and upstream validation. No runtime implementation has been committed yet.
+The first runtime milestone includes:
 
-## Proposed CLI
+- A Python 3.11+ CLI.
+- TOML configuration and validation.
+- A subprocess pipeline runner that connects command stages through stdin/stdout without invoking a shell.
+- Process monitoring, graceful shutdown, and configurable restart policies.
+- `systemd` service integration and a non-destructive installer.
+- Hardware/dependency diagnostics and unit tests.
+
+**Not implemented yet:** TETRA call/audio decoding, ALSA speaker playback, Icecast streaming, and Telive UI integration. Those require validation of the real voice codec output and the target Raspberry Pi environment.
+
+## Quick start
+
 ```sh
+git clone https://github.com/az1zul/Tetra-pi.git
+cd Tetra-pi
+sudo ./scripts/install.sh
+sudo nano /etc/tetra-pi/config.toml
+sudo tetra-pi validate
+sudo tetra-pi doctor
+```
+
+The example receiver pipeline is disabled by default. Replace `<SET_AUTHORIZED_FREQUENCY_HZ>` with a frequency you are legally authorized to monitor, verify that `tetra-rtlsdr` and `tetra-rx` are installed, and then set `enabled = true`.
+
+Enable the service only after validation:
+
+```sh
+sudo systemctl enable --now tetra-pi.service
+sudo tetra-pi status
+sudo tetra-pi logs
+```
+
+## CLI
+
+```text
+tetra-pi validate
+tetra-pi doctor
+tetra-pi config
 tetra-pi start
 tetra-pi stop
 tetra-pi restart
 tetra-pi status
-tetra-pi config
 tetra-pi logs
+tetra-pi daemon   # used by systemd
 ```
 
-## Proposed stack
-- Receiver: evaluate `tetra-rtlsdr`; GNU Radio 3.10 headless as fallback.
-- Decoder: `osmo-tetra-sq5bpf-2` / `tetra-rx`.
-- Signalling/call handling: Telive integration.
-- Audio: PCM fan-out to ALSA and optional Icecast source encoder/client.
-- Operations: systemd, logging, configuration validation, health checks.
+## Architecture and dependencies
 
-## Docs
-- [Architecture](docs/ARCHITECTURE.md)
-- [Dependencies](docs/DEPENDENCIES.md)
-- [Audio pipeline](docs/AUDIO-PIPELINE.md)
-- [Roadmap](docs/ROADMAP.md)
+- Receiver frontend: [alphafox02/tetra-rtlsdr](https://github.com/alphafox02/tetra-rtlsdr)
+- Decoder: [sq5bpf/osmo-tetra-sq5bpf-2](https://github.com/sq5bpf/osmo-tetra-sq5bpf-2)
+- Signalling / voice tools: [sq5bpf/telive-2](https://github.com/sq5bpf/telive-2)
 
-## Upstream projects
-- https://github.com/sq5bpf/telive-2
-- https://github.com/sq5bpf/osmo-tetra-sq5bpf-2
-- https://github.com/alphafox02/tetra-rtlsdr
+The current configured receive path is `tetra-rtlsdr | tetra-rx`. Telive integration and audio routing will be added after verifying the target system's actual runtime interfaces.
+
+See [installation notes](docs/INSTALLATION.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), and the [roadmap](docs/ROADMAP.md).
 
 ## Legal and licensing
-Use only for lawful reception of unencrypted communications or systems for which the operator is explicitly authorized. This project will not implement key recovery or unauthorized decryption. Verify each upstream component's license before bundling or copying source. The license status of the proposed `tetra-rtlsdr` frontend needs confirmation before vendoring.
+
+Use only for lawful reception of unencrypted communications or systems for which the operator is explicitly authorized. This project does not implement key recovery or unauthorized decryption. Third-party tools retain their own licenses; see their upstream repositories before installing or redistributing them.
