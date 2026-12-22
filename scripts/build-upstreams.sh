@@ -2,8 +2,6 @@
 # Build upstream RTL-SDR, TETRA decoder and Telive tools as separate projects.
 set -eu
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-OSMO_COMPAT_PATCH="$SCRIPT_DIR/../patches/osmo-tetra-invalid-sysinfo-return.patch"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Jalankan skrip ini dengan sudo atau sebagai root." >&2
@@ -48,36 +46,41 @@ RTL_DIR="$BASE_DIR/tetra-rtlsdr"
 OSMO_DIR="$BASE_DIR/osmo-tetra-sq5bpf-2"
 TELIVE_DIR="$BASE_DIR/telive-2"
 
-# Remove only our compatibility patch before pulling upstream updates. This
-# keeps the checkout clean and lets later runs fast-forward normally.
-unapply_osmo_compat_patch() {
-  if [ -d "$OSMO_DIR/.git" ] && [ -f "$OSMO_COMPAT_PATCH" ] &&
-     ! git -C "$OSMO_DIR" diff --quiet -- src/tetra_upper_mac.c &&
-     git -C "$OSMO_DIR" apply --reverse --check "$OSMO_COMPAT_PATCH" >/dev/null 2>&1; then
-    echo "Revert temporary osmo-tetra compatibility patch before update"
-    git -C "$OSMO_DIR" apply --reverse "$OSMO_COMPAT_PATCH"
+# Keep the upstream checkout clean between runs. We reverse only the
+# single compatibility edit made below, then reapply it after pulling.
+unapply_osmo_compat_fix() {
+  source_file="$OSMO_DIR/src/tetra_upper_mac.c"
+  if [ -d "$OSMO_DIR/.git" ] &&
+     ! git -C "$OSMO_DIR" diff --quiet -- src/tetra_upper_mac.c; then
+    if grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
+      echo "Revert local rx_bcast() compatibility edit before upstream update"
+      sed -i -E 's/(if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\\1;/' "$source_file"
+    fi
   fi
 }
 
-apply_osmo_compat_patch() {
+apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  if git -C "$OSMO_DIR" apply --check "$OSMO_COMPAT_PATCH" >/dev/null 2>&1; then
-    echo "Apply Debian/GCC compatibility fix to rx_bcast()"
-    git -C "$OSMO_DIR" apply "$OSMO_COMPAT_PATCH"
-  elif grep -Fq 'if (sid.mle_si.bs_service_details==0) return -1;' "$source_file"; then
-    echo "osmo-tetra already contains the rx_bcast() return-value fix"
+
+  # Newer GCC diagnoses this bare return as an error because rx_bcast()
+  # returns int. Keep the original -1 "slot not filled" result used below.
+  if grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
+    echo "Apply rx_bcast() return-value compatibility fix"
+    sed -i -E 's/(if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return)[[:space:]]*;/\\1 -1;/' "$source_file"
+  elif grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
+    echo "rx_bcast() return-value fix already present"
   else
-    echo "Tidak dapat menggunakan compatibility patch pada osmo-tetra." >&2
-    echo "Semak perubahan upstream dalam: $source_file" >&2
+    echo "Tidak jumpa baris SYSINFO yang dijangka dalam $source_file" >&2
+    echo "Tiada perubahan dibuat; semak fungsi rx_bcast() secara manual." >&2
     exit 1
   fi
 }
 
-unapply_osmo_compat_patch
+unapply_osmo_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
-apply_osmo_compat_patch
+apply_osmo_compat_fix
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
