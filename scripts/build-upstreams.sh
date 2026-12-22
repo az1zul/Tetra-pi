@@ -54,9 +54,9 @@ unapply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if [ -d "$OSMO_DIR/.git" ] &&
      ! git -C "$OSMO_DIR" diff --quiet -- src/tetra_upper_mac.c; then
-    if grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
+    if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
       echo "Revert local rx_bcast() compatibility edit before upstream update"
-      sed -i -E 's/(if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\\1;/' "$source_file"
+      sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\1;/' "$source_file"
     fi
   fi
 
@@ -73,10 +73,10 @@ apply_osmo_compat_fix() {
 
   # Newer GCC diagnoses this bare return as an error because rx_bcast()
   # returns int. Keep the original -1 "slot not filled" result used below.
-  if grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
+  if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
     echo "Apply rx_bcast() return-value compatibility fix"
-    sed -i -E 's/(if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return)[[:space:]]*;/\\1 -1;/' "$source_file"
-  elif grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
+    sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]*;/\1 -1;/' "$source_file"
+  elif grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
     echo "rx_bcast() return-value fix already present"
   else
     echo "Tidak jumpa baris SYSINFO yang dijangka dalam $source_file" >&2
@@ -90,8 +90,8 @@ apply_osmo_compat_fix() {
     echo "Explicit Osmocom talloc header already present"
   elif grep -Fqx '#include <osmocom/core/utils.h>' "$crypto_source"; then
     echo "Add explicit Osmocom talloc header for Debian 13 compatibility"
-    sed -i "/^#include <osmocom\\/core\\/utils.h>$/a\\
-$marker\\
+    sed -i "/^#include <osmocom\/core\/utils.h>$/a\
+$marker\
 #include <osmocom/core/talloc.h>" "$crypto_source"
   else
     echo "Tidak jumpa include utils.h dalam $crypto_source" >&2
