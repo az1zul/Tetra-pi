@@ -64,7 +64,7 @@ unapply_osmo_compat_fix() {
   marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
   if [ -f "$crypto_source" ] && grep -Fqx "$marker" "$crypto_source"; then
     echo "Revert local explicit talloc header include before upstream update"
-    sed -i "\|^$marker$|d;\|^#include <osmocom/core/talloc.h>$|d" "$crypto_source"
+    sed -i '\|Tetra-pi compatibility: declare talloc allocation macros explicitly|d; /^#include <osmocom/core/talloc.h>$/d' "$crypto_source"
   fi
 }
 
