@@ -49,7 +49,6 @@ OSMO_DIR="$BASE_DIR/osmo-tetra-sq5bpf-2"
 TELIVE_DIR="$BASE_DIR/telive-2"
 
 # Keep upstream working trees free of local edits while pulling.
-# Undo only local compatibility edits when the checked-out upstream commit lacks them.
 unapply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null | grep -Fq 'sid.mle_si.bs_service_details==0) return;'; then
@@ -66,6 +65,23 @@ unapply_osmo_compat_fix() {
 }
 
 apply_osmo_compat_fix() {
+  source_file="$OSMO_DIR/src/tetra_upper_mac.c"
+  if grep -Fq 'sid.mle_si.bs_service_details==0) return;' "$source_file"; then
+    sed -i 's/sid.mle_si.bs_service_details==0) return;/sid.mle_si.bs_service_details==0) return -1;/' "$source_file"
+  elif ! grep -Fq 'sid.mle_si.bs_service_details==0) return -1;' "$source_file"; then
+    echo "Tidak jumpa baris rx_bcast() yang dijangka" >&2
+    exit 1
+  fi
+  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
+  if ! grep -Fq '#include <osmocom/core/talloc.h>' "$crypto_source"; then
+    sed -i '/^#include <osmocom\/core\/utils.h>$/a\
+#include <osmocom/core/talloc.h>' "$crypto_source"
+  fi
+  makefile="$OSMO_DIR/src/Makefile"
+  if ! grep -Fq -- '-ltalloc' "$makefile"; then
+    sed -i 's/ -lm$/ -ltalloc -lm/' "$makefile"
+  fi
+}
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if grep -Fq 'sid.mle_si.bs_service_details==0) return;' "$source_file"; then
     sed -i 's/sid.mle_si.bs_service_details==0) return;/sid.mle_si.bs_service_details==0) return -1;/' "$source_file"
