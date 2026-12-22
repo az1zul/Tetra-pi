@@ -1,7 +1,6 @@
 #!/bin/sh
-# Build upstream RTL-SDR, TETRA decoder and Telive tools as separate projects.
+# Build upstream RTL-SDR, TETRA decoder and Telive tools.
 set -eu
-
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "Jalankan skrip ini dengan sudo atau sebagai root." >&2
@@ -19,9 +18,9 @@ if ! command -v apt-get >/dev/null 2>&1; then
   exit 1
 fi
 
-# Iterative testing mode: skip apt-get update and apt-get upgrade.
-# Keep package installation so missing dependencies can still be installed
-# using the package indexes already present on the Pi.
+# Temporary testing mode: deliberately no apt-get update or upgrade.
+# apt-get install remains so missing dependencies can still be installed
+# from the package indexes already cached on this Raspberry Pi.
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   build-essential cmake git pkg-config \
   libliquid-dev librtlsdr-dev libosmocore-dev \
@@ -48,23 +47,48 @@ RTL_DIR="$BASE_DIR/tetra-rtlsdr"
 OSMO_DIR="$BASE_DIR/osmo-tetra-sq5bpf-2"
 TELIVE_DIR="$BASE_DIR/telive-2"
 
-# Keep upstream working trees free of local edits while pulling.
+# Undo only compatibility edits made by this script, before pulling upstream.
 unapply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  if git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null | grep -Fq 'sid.mle_si.bs_service_details==0) return;'; then
+  if git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null |
+     grep -Fq 'sid.mle_si.bs_service_details==0) return;'; then
     sed -i 's/sid.mle_si.bs_service_details==0) return -1;/sid.mle_si.bs_service_details==0) return;/' "$source_file"
   fi
   crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
-  if ! git -C "$OSMO_DIR" show HEAD:src/crypto/tetra_crypto.c 2>/dev/null | grep -Fq '#include <osmocom/core/talloc.h>'; then
+  if ! git -C "$OSMO_DIR" show HEAD:src/crypto/tetra_crypto.c 2>/dev/null |
+     grep -Fq '#include <osmocom/core/talloc.h>'; then
     sed -i '/^#include <osmocom\/core\/talloc.h>$/d' "$crypto_source"
   fi
   makefile="$OSMO_DIR/src/Makefile"
-  if ! git -C "$OSMO_DIR" show HEAD:src/Makefile 2>/dev/null | grep -Fq -- '-ltalloc'; then
+  if ! git -C "$OSMO_DIR" show HEAD:src/Makefile 2>/dev/null |
+     grep -Fq -- '-ltalloc'; then
     sed -i 's/ -ltalloc / /' "$makefile"
   fi
 }
 
+# Debian 13/GCC compatibility and talloc link dependency fixes.
 apply_osmo_compat_fix() {
+  source_file="$OSMO_DIR/src/tetra_upper_mac.c"
+  if grep -Fq 'sid.mle_si.bs_service_details==0) return;' "$source_file"; then
+    sed -i 's/sid.mle_si.bs_service_details==0) return;/sid.mle_si.bs_service_details==0) return -1;/' "$source_file"
+  elif ! grep -Fq 'sid.mle_si.bs_service_details==0) return -1;' "$source_file"; then
+    echo "Tidak jumpa baris rx_bcast() yang dijangka dalam $source_file" >&2
+    exit 1
+  fi
+
+  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
+  if ! grep -Fq '#include <osmocom/core/talloc.h>' "$crypto_source"; then
+    sed -i '/^#include <osmocom\/core\/utils.h>$/a\
+#include <osmocom/core/talloc.h>' "$crypto_source"
+  fi
+
+  makefile="$OSMO_DIR/src/Makefile"
+  if ! grep -Fq -- '-ltalloc' "$makefile"; then
+    sed -i 's/ -lm$/ -ltalloc -lm/' "$makefile"
+  fi
+}
+
+unapply_osmo_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
@@ -72,8 +96,7 @@ apply_osmo_compat_fix
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
-# Build the runtime receiver only. Upstream `all` also compiles optional test
-# programs; conv_enc_test currently fails against Debian 13 libosmocore headers.
+# Build the runtime receiver only; omit optional upstream test programs.
 make -C "$OSMO_DIR/src" -j"$JOBS" tetra-rx
 make -C "$TELIVE_DIR" -j"$JOBS"
 
