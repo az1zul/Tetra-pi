@@ -7,14 +7,21 @@ shutdown_timeout_seconds = 10
 restart_delay_seconds = 2
 restart_delay_max_seconds = 30
 
-# One pipeline is a sequence of commands connected by stdin/stdout pipes.
-# It is disabled by default. Set enabled = true only after replacing the
-# frequency placeholder with a frequency you are legally authorized to monitor.
+# Telive must start first and open its UDP port before the SDR pipeline runs.
+# Keep all pipelines disabled until all dependencies are installed and checked.
+[[pipelines]]
+name = "telive"
+enabled = false
+restart = "always"
+ready_udp_port = 7379
+ready_timeout_seconds = 30
+commands = [["tetra-pi-telive", "--config", "/etc/tetra-pi/config.toml"]]
+
 [[pipelines]]
 name = "rtl-single-channel"
 enabled = false
 restart = "on-failure"
-
+requires = ["telive"]
 commands = [
   ["tetra-rtlsdr", "-f", "<SET_AUTHORIZED_FREQUENCY_HZ>", "-g", "0"],
   ["tetra-rx", "-r", "-s", "/dev/stdin"]
@@ -24,3 +31,38 @@ commands = [
 TETRA_HACK_IP = "127.0.0.1"
 TETRA_HACK_PORT = "7379"
 TETRA_HACK_RXID = "1"
+
+[telive]
+rxx_path = "/opt/tetra-pi/upstream/telive-2/rxx"
+working_directory = "/opt/tetra-pi/upstream/telive-2"
+port = 7379
+out_dir = "/var/lib/tetra-pi/in"
+log_file = "/var/lib/tetra-pi/telive.log"
+console_log = "/var/lib/tetra-pi/telive-console.log"
+terminal_rows = 60
+terminal_columns = 203
+startup_timeout_seconds = 30
+
+[audio]
+enabled = true
+sample_rate = 8000
+channels = 1
+local_enabled = true
+alsa_device = "default"
+aplay_path = "aplay"
+cdecoder_path = "/tetra/bin/cdecoder"
+sdecoder_path = "/tetra/bin/sdecoder"
+queue_chunks = 24
+log_path = "/var/lib/tetra-pi/audio.log"
+
+[icecast]
+enabled = false
+tls = false
+host = "127.0.0.1"
+port = 18080
+mount = "/tetra.mp3"
+username = "source"
+password_env = "TETRA_PI_ICECAST_PASSWORD"
+bitrate_kbps = 24
+ffmpeg_path = "ffmpeg"
+reconnect_seconds = 5
