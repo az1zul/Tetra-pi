@@ -66,6 +66,25 @@ unapply_osmo_compat_fix() {
   fi
 }
 
+apply_osmo_compat_fix() {
+  source_file="$OSMO_DIR/src/tetra_upper_mac.c"
+  if grep -Fq 'sid.mle_si.bs_service_details==0) return;' "$source_file"; then
+    sed -i 's/sid.mle_si.bs_service_details==0) return;/sid.mle_si.bs_service_details==0) return -1;/' "$source_file"
+  elif ! grep -Fq 'sid.mle_si.bs_service_details==0) return -1;' "$source_file"; then
+    echo "Tidak jumpa baris rx_bcast() yang dijangka dalam $source_file" >&2
+    exit 1
+  fi
+  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
+  if ! grep -Fq '#include <osmocom/core/talloc.h>' "$crypto_source"; then
+    sed -i '/^#include <osmocom\/core\/utils.h>$/a\
+#include <osmocom/core/talloc.h>' "$crypto_source"
+  fi
+  makefile="$OSMO_DIR/src/Makefile"
+  if ! grep -Fq -- '-ltalloc' "$makefile"; then
+    sed -i 's/ -lm$/ -ltalloc -lm/' "$makefile"
+  fi
+}
+
 # Debian 13/GCC compatibility and talloc link dependency fixes.
 
 unapply_osmo_compat_fix
