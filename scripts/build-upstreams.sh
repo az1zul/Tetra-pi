@@ -93,7 +93,11 @@ apply_osmo_compat_fix() {
     echo "Explicit Osmocom talloc header already present"
   elif grep -Fq '#include <osmocom/core/utils.h>' "$crypto_source"; then
     echo "Add explicit Osmocom talloc header for Debian 13 compatibility"
-    sed -i '/^#include <osmocom\/core\/utils.h>$/a\
+    printf '%s\n' "$marker" '#include <osmocom/core/talloc.h>' > "$OSMO_DIR/src/.tetra-pi-talloc-includes"
+    sed -i '/^#include <osmocom\/core\/utils.h>$/r /dev/null' "$crypto_source"
+    awk -v extra="$OSMO_DIR/src/.tetra-pi-talloc-includes" '{ print; if ($0 == "#include <osmocom/core/utils.h>") while ((getline line < extra) > 0) print line }' "$crypto_source" > "$crypto_source.tmp"
+    cat "$crypto_source.tmp" > "$crypto_source"
+    rm -f "$crypto_source.tmp" "$OSMO_DIR/src/.tetra-pi-talloc-includes"
 '"$marker"'\
 '#include <osmocom/core/talloc.h>' "$crypto_source"
   else
@@ -106,7 +110,7 @@ apply_osmo_compat_fix() {
     echo "Explicit libtalloc link fix already present"
   elif grep -Fq 'LDLIBS=`pkg-config --libs libosmocore 2> /dev/null` -losmocore -lm' "$makefile"; then
     echo "Add explicit -ltalloc to tetra-rx link dependencies"
-    sed -i 's|-losmocore -lm$|-losmocore -ltalloc -lm # TETRA_PI_TALLOC_LINK_FIX|' "$makefile"
+    sed -i 's|-losmocore -lm$|-losmocore -ltalloc -lm|' "$makefile"
   else
     echo "Tidak jumpa baris LDLIBS yang dijangka dalam $makefile" >&2
     exit 1
