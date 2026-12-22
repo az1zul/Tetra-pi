@@ -85,9 +85,6 @@ apply_osmo_compat_fix() {
   fi
 }
 
-# Debian 13/GCC compatibility and talloc link dependency fixes.
-
-unapply_osmo_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
