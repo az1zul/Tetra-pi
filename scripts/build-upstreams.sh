@@ -50,7 +50,9 @@ clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
-make -C "$OSMO_DIR/src" -j"$JOBS"
+# Build the runtime receiver only. Upstream `all` also compiles optional test
+# programs; conv_enc_test currently fails against Debian 13 libosmocore headers.
+make -C "$OSMO_DIR/src" -j"$JOBS" tetra-rx
 make -C "$TELIVE_DIR" -j"$JOBS"
 
 if [ ! -x "$RTL_DIR/build/tetra-rtlsdr" ]; then
