@@ -17,7 +17,7 @@ tetra-rtlsdr -f FREQUENCY_HZ -g GAIN | tetra-rx -r -s /dev/stdin
 
 The example configuration deliberately leaves the pipeline disabled and contains a frequency placeholder. Replace it only with a frequency that you are legally authorized to monitor.
 
-## Install
+## Install Tetra-pi
 
 ```sh
 git clone https://github.com/az1zul/Tetra-pi.git
@@ -26,6 +26,14 @@ sudo ./scripts/install.sh
 ```
 
 The installer does not overwrite an existing `/etc/tetra-pi/config.toml`, and it does not enable or start the service automatically.
+
+## Build upstream receive tools
+
+```sh
+sudo ./scripts/build-upstreams.sh
+```
+
+The helper installs Debian build dependencies, checks out the upstream projects under `/opt/tetra-pi/upstream`, builds them, installs `tetra-rtlsdr` and `tetra-rx` into `/usr/local/bin`, and records the checked-out revisions in `UPSTREAM-VERSIONS.txt`. It does not copy upstream source into this repository. Review the upstream licenses before redistribution.
 
 ## Configure and validate
 
