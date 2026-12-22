@@ -1,0 +1,233 @@
+"""Configuration loading and validation for Tetra-pi."""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+class ConfigError(ValueError):
+    """Raised when the configuration is invalid."""
+
+
+@dataclass(frozen=True)
+class PipelineConfig:
+    name: str
+    enabled: bool
+    commands: tuple[tuple[str, ...], ...]
+    restart: str = "on-failure"
+    restart_delay_seconds: float | None = None
+    cwd: str | None = None
+    env: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ServiceConfig:
+    shutdown_timeout_seconds: float = 10.0
+    restart_delay_seconds: float = 2.0
+    restart_delay_max_seconds: float = 30.0
+    log_level: str = "INFO"
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    path: Path
+    service: ServiceConfig
+    pipelines: tuple[PipelineConfig, ...]
+
+    @property
+    def enabled_pipelines(self) -> tuple[PipelineConfig, ...]:
+        return tuple(p for p in self.pipelines if p.enabled)
+
+
+def _number(value: Any, key: str, *, minimum: float, maximum: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"'{key}' mesti nombor.")
+    result = float(value)
+    if not minimum <= result <= maximum:
+        raise ConfigError(f"'{key}' mesti antara {minimum} hingga {maximum}.")
+    return result
+
+
+def load_config(path: str | Path) -> AppConfig:
+    config_path = Path(path).expanduser()
+    if not config_path.is_file():
+        raise ConfigError(f"Fail konfigurasi tidak dijumpai: {config_path}")
+
+    try:
+        with config_path.open("rb") as handle:
+            raw = tomllib.load(handle)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"Format TOML tidak sah: {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"Tidak dapat membaca konfigurasi: {exc}") from exc
+
+    service_raw = raw.get("service", {})
+    if not isinstance(service_raw, dict):
+        raise ConfigError("Bahagian [service] mesti berbentuk table TOML.")
+
+    log_level = str(service_raw.get("log_level", "INFO")).upper()
+    if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        raise ConfigError("'service.log_level' tidak sah.")
+
+    service = ServiceConfig(
+        shutdown_timeout_seconds=_number(
+            service_raw.get("shutdown_timeout_seconds", 10),
+            "service.shutdown_timeout_seconds",
+            minimum=1,
+            maximum=300,
+        ),
+        restart_delay_seconds=_number(
+            service_raw.get("restart_delay_seconds", 2),
+            "service.restart_delay_seconds",
+            minimum=0.1,
+            maximum=300,
+        ),
+        restart_delay_max_seconds=_number(
+            service_raw.get("restart_delay_max_seconds", 30),
+            "service.restart_delay_max_seconds",
+            minimum=0.1,
+            maximum=3600,
+        ),
+        log_level=log_level,
+    )
+    if service.restart_delay_max_seconds < service.restart_delay_seconds:
+        raise ConfigError(
+            "'service.restart_delay_max_seconds' tidak boleh lebih kecil daripada "
+            "'service.restart_delay_seconds'."
+        )
+
+    pipelines_raw = raw.get("pipelines", [])
+    if not isinstance(pipelines_raw, list):
+        raise ConfigError("'pipelines' mesti menggunakan [[pipelines]].")
+
+    pipelines: list[PipelineConfig] = []
+    names: set[str] = set()
+    for index, item in enumerate(pipelines_raw, start=1):
+        label = f"pipelines[{index}]"
+        if not isinstance(item, dict):
+            raise ConfigError(f"{label} mesti berbentuk table.")
+
+        name = item.get("name")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name):
+            raise ConfigError(f"{label}.name mesti mengandungi huruf, nombor, '-' atau '_'.")
+        if name in names:
+            raise ConfigError(f"Nama pipeline berulang: {name}")
+        names.add(name)
+
+        enabled = item.get("enabled", False)
+        if not isinstance(enabled, bool):
+            raise ConfigError(f"{label}.enabled mesti true atau false.")
+
+        raw_commands = item.get("commands", [])
+        if not isinstance(raw_commands, list):
+            raise ConfigError(f"{label}.commands mesti senarai arahan.")
+        commands: list[tuple[str, ...]] = []
+        for command_index, command in enumerate(raw_commands, start=1):
+            if not isinstance(command, list) or not command or not all(
+                isinstance(part, str) and part for part in command
+            ):
+                raise ConfigError(
+                    f"{label}.commands[{command_index}] mesti senarai string dan tidak kosong."
+                )
+            commands.append(tuple(command))
+
+        restart = item.get("restart", "on-failure")
+        if restart not in {"always", "on-failure", "never"}:
+            raise ConfigError(f"{label}.restart mesti always, on-failure atau never.")
+
+        delay_value = item.get("restart_delay_seconds")
+        delay = None if delay_value is None else _number(
+            delay_value,
+            f"{label}.restart_delay_seconds",
+            minimum=0.1,
+            maximum=3600,
+        )
+
+        cwd = item.get("cwd")
+        if cwd is not None and not isinstance(cwd, str):
+            raise ConfigError(f"{label}.cwd mesti string.")
+
+        env_raw = item.get("env", {})
+        if not isinstance(env_raw, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in env_raw.items()
+        ):
+            raise ConfigError(f"{label}.env mesti table dengan key dan value string.")
+
+        pipelines.append(
+            PipelineConfig(
+                name=name,
+                enabled=enabled,
+                commands=tuple(commands),
+                restart=restart,
+                restart_delay_seconds=delay,
+                cwd=cwd,
+                env=dict(env_raw),
+            )
+        )
+
+    return AppConfig(path=config_path, service=service, pipelines=tuple(pipelines))
+
+
+_ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+_PLACEHOLDER_PATTERN = re.compile(r"<[^<>]+>")
+
+
+def expand_value(value: str, env: dict[str, str]) -> str:
+    """Expand environment references using the configured child environment."""
+    def replace(match: re.Match[str]) -> str:
+        key = match.group(1) or match.group(2)
+        if key not in env:
+            raise ConfigError(f"Environment variable belum ditetapkan: {key}")
+        return env[key]
+
+    expanded = _ENV_PATTERN.sub(replace, value)
+    return os.path.expanduser(expanded)
+
+
+def validate_config(config: AppConfig) -> list[str]:
+    """Return validation errors; an empty list means the file is structurally valid."""
+    errors: list[str] = []
+    if not config.enabled_pipelines:
+        return errors
+
+    base_env = os.environ.copy()
+    for pipeline in config.enabled_pipelines:
+        if not pipeline.commands:
+            errors.append(f"Pipeline '{pipeline.name}' tidak mempunyai commands.")
+            continue
+
+        child_env = base_env | pipeline.env
+        if pipeline.cwd:
+            cwd = Path(expand_value(pipeline.cwd, child_env))
+            if not cwd.is_dir():
+                errors.append(f"Pipeline '{pipeline.name}': direktori cwd tiada: {cwd}")
+
+        for command_index, command in enumerate(pipeline.commands, start=1):
+            try:
+                expanded = [expand_value(part, child_env) for part in command]
+            except ConfigError as exc:
+                errors.append(f"Pipeline '{pipeline.name}', arahan {command_index}: {exc}")
+                continue
+
+            if any(_PLACEHOLDER_PATTERN.search(part) for part in expanded):
+                errors.append(
+                    f"Pipeline '{pipeline.name}', arahan {command_index}: "
+                    "ganti placeholder <...> dengan nilai sebenar."
+                )
+                continue
+
+            executable = expanded[0]
+            found = (Path(executable).is_file() and os.access(executable, os.X_OK)) if os.path.sep in executable else bool(shutil.which(executable))
+            if not found:
+                errors.append(
+                    f"Pipeline '{pipeline.name}', arahan {command_index}: "
+                    f"program tidak dijumpai: {executable}"
+                )
+
+    return errors
