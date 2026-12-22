@@ -82,6 +82,10 @@ apply_osmo_compat_fix() {
   makefile="$OSMO_DIR/src/Makefile"
   if ! grep -Fq -- '-ltalloc' "$makefile"; then
     sed -i 's/ -lm$/ -ltalloc -lm/' "$makefile"
+  # Verify that the receiver link flags really contain libtalloc.
+  grep -Fq -- '-ltalloc' "$makefile" || {
+    echo "Gagal menambah -ltalloc pada Makefile." >&2; exit 1;
+  }
   fi
 }
 
