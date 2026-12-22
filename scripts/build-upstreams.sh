@@ -49,13 +49,13 @@ OSMO_DIR="$BASE_DIR/osmo-tetra-sq5bpf-2"
 TELIVE_DIR="$BASE_DIR/telive-2"
 
 # Keep upstream working trees free of local edits while pulling.
+# Keep upstream working trees free of local edits while pulling.
 unapply_osmo_compat_fix() {
   makefile="$OSMO_DIR/src/Makefile"
   if [ -d "$OSMO_DIR/.git" ] &&
      git -C "$OSMO_DIR" show HEAD:src/Makefile 2>/dev/null |
        grep -Fq 'LDLIBS=`pkg-config --libs libosmocore 2> /dev/null` -losmocore -lm'; then
     if grep -Fq "TETRA_PI_TALLOC_LINK_FIX" "$makefile"; then
-      echo "Revert local explicit libtalloc link flag"
       sed -i '/TETRA_PI_TALLOC_LINK_FIX/d' "$makefile"
     fi
   fi
@@ -65,7 +65,6 @@ unapply_osmo_compat_fix() {
      git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null |
        grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;'; then
     if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
-      echo "Revert local rx_bcast() compatibility edit before upstream update"
       sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\1;/' "$source_file"
     fi
   fi
@@ -74,65 +73,10 @@ unapply_osmo_compat_fix() {
   marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
   if [ -f "$crypto_source" ] && grep -Fqx "$marker" "$crypto_source"; then
     sed -i '\|Tetra-pi compatibility: declare talloc allocation macros explicitly|d; /^#include <osmocom/core/talloc.h>$/d' "$crypto_source"
-  fi
-}
-
-apply_osmo_compat_fix() {
-  source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
-    echo "Apply rx_bcast() return-value compatibility fix"
-    sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]*;/\1 -1;/' "$source_file"
-  elif grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
-    echo "rx_bcast() return-value fix already present"
-  else
-    echo "Tidak jumpa baris SYSINFO yang dijangka dalam $source_file" >&2
-    exit 1
-  fi
-
-  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
-  marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
-  if grep -Fq "$marker" "$crypto_source"; then
-    echo "Explicit Osmocom talloc header already present"
-  elif grep -Fq '#include <osmocom/core/utils.h>' "$crypto_source"; then
-    echo "Add explicit Osmocom talloc header for Debian 13 compatibility"
-    sed -i '/^#include <osmocom\/core\/utils.h>$/a\
-'"$marker"'\
-'#include <osmocom/core/talloc.h>' "$crypto_source"
-  else
-    echo "Tidak jumpa include utils.h dalam $crypto_source" >&2
-    exit 1
-  fi
-
-  makefile="$OSMO_DIR/src/Makefile"
-  if grep -Fq "TETRA_PI_TALLOC_LINK_FIX" "$makefile"; then
-    echo "Explicit libtalloc link fix already present"
-  elif grep -Fq 'LDLIBS=`pkg-config --libs libosmocore 2> /dev/null` -losmocore -lm' "$makefile"; then
-    echo "Add explicit -ltalloc to tetra-rx link dependencies"
-    sed -i 's|-losmocore -lm$|-losmocore -ltalloc -lm # TETRA_PI_TALLOC_LINK_FIX|' "$makefile"
-  else
-    echo "Tidak jumpa baris LDLIBS yang dijangka dalam $makefile" >&2
-    exit 1
   fi
 }
 
 unapply_osmo_compat_fix
-  source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  if [ -d "$OSMO_DIR/.git" ] &&
-     ! git -C "$OSMO_DIR" diff --quiet -- src/tetra_upper_mac.c; then
-    if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
-      echo "Revert local rx_bcast() compatibility edit before upstream update"
-      sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\1;/' "$source_file"
-    fi
-  fi
-
-  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
-  marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
-  if [ -f "$crypto_source" ] && grep -Fqx "$marker" "$crypto_source"; then
-    echo "Revert local explicit talloc header include before upstream update"
-    sed -i '\|Tetra-pi compatibility: declare talloc allocation macros explicitly|d; /^#include <osmocom/core/talloc.h>$/d' "$crypto_source"
-  fi
-}
-
 apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
 
