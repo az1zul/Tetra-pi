@@ -50,52 +50,37 @@ TELIVE_DIR="$BASE_DIR/telive-2"
 
 # Keep upstream working trees free of local edits while pulling.
 unapply_osmo_compat_fix() {
-  makefile="$OSMO_DIR/src/Makefile"
-  if [ -d "$OSMO_DIR/.git" ] &&
-     git -C "$OSMO_DIR" show HEAD:src/Makefile 2>/dev/null |
-       grep -Fq 'LDLIBS=`pkg-config --libs libosmocore 2> /dev/null` -losmocore -lm'; then
-    if grep -Fq "TETRA_PI_TALLOC_LINK_FIX" "$makefile"; then
-      sed -i '/TETRA_PI_TALLOC_LINK_FIX/d' "$makefile"
-    fi
-  fi
-
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  if [ -d "$OSMO_DIR/.git" ] &&
-     git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null |
-       grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;'; then
-    if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
-      sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\1;/' "$source_file"
-    fi
+  original_return=$(git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null | grep -F 'sid.mle_si.bs_service_details==0' || true)
+  if [ -n "$original_return" ]; then
+    sed -i 's/sid.mle_si.bs_service_details==0) return -1;/sid.mle_si.bs_service_details==0) return;/' "$source_file"
   fi
-
   crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
-  marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
-  if [ -f "$crypto_source" ] && grep -Fqx "$marker" "$crypto_source"; then
-    sed -i '\|Tetra-pi compatibility: declare talloc allocation macros explicitly|d; /^#include <osmocom/core/talloc.h>$/d' "$crypto_source"
+  if grep -Fq '#include <osmocom/core/talloc.h>' "$crypto_source" &&
+     ! git -C "$OSMO_DIR" show HEAD:src/crypto/tetra_crypto.c 2>/dev/null | grep -Fq '#include <osmocom/core/talloc.h>'; then
+    sed -i '/^#include <osmocom\/core\/talloc.h>$/d' "$crypto_source"
+  fi
+  makefile="$OSMO_DIR/src/Makefile"
+  if ! git -C "$OSMO_DIR" show HEAD:src/Makefile 2>/dev/null | grep -Fq -- '-ltalloc'; then
+    sed -i 's/ -ltalloc / /' "$makefile"
   fi
 }
 
 apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-  if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
-    sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]*;/\1 -1;/' "$source_file"
-  elif ! grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
-    echo "Tidak jumpa baris SYSINFO yang dijangka dalam $source_file" >&2
-    exit 1
+  if grep -Fq 'sid.mle_si.bs_service_details==0) return;' "$source_file"; then
+    sed -i 's/sid.mle_si.bs_service_details==0) return;/sid.mle_si.bs_service_details==0) return -1;/' "$source_file"
+  elif ! grep -Fq 'sid.mle_si.bs_service_details==0) return -1;' "$source_file"; then
+    echo "Tidak jumpa baris rx_bcast() yang dijangka" >&2; exit 1
   fi
-
   crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
   if ! grep -Fq '#include <osmocom/core/talloc.h>' "$crypto_source"; then
     sed -i '/^#include <osmocom\/core\/utils.h>$/a\
 #include <osmocom/core/talloc.h>' "$crypto_source"
   fi
-
   makefile="$OSMO_DIR/src/Makefile"
-  if grep -Fq 'LDLIBS=`pkg-config --libs libosmocore 2> /dev/null` -losmocore -lm' "$makefile"; then
-    sed -i 's|-losmocore -lm$|-losmocore -ltalloc -lm|' "$makefile"
-  elif ! grep -Fq -- '-ltalloc' "$makefile"; then
-    echo "Tidak jumpa LDLIBS yang dijangka dalam $makefile" >&2
-    exit 1
+  if ! grep -Fq -- '-ltalloc' "$makefile"; then
+    sed -i 's/ -lm$/ -ltalloc -lm/' "$makefile"
   fi
 }
 unapply_osmo_compat_fix
