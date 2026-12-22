@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -42,9 +43,7 @@ class PipelineWorker(threading.Thread):
                 return
             LOG.warning(
                 "Pipeline '%s' berhenti (exit %s); cuba semula dalam %.1f saat.",
-                self.pipeline.name,
-                exit_code,
-                delay,
+                self.pipeline.name, exit_code, delay,
             )
             if self.stop_event.wait(delay):
                 return
@@ -53,7 +52,10 @@ class PipelineWorker(threading.Thread):
     def _run_once(self) -> int:
         child_env = os.environ.copy()
         try:
-            child_env.update({k: expand_value(v, child_env | self.pipeline.env) for k, v in self.pipeline.env.items()})
+            child_env.update({
+                key: expand_value(value, child_env | self.pipeline.env)
+                for key, value in self.pipeline.env.items()
+            })
             commands = [
                 [expand_value(part, child_env | self.pipeline.env) for part in command]
                 for command in self.pipeline.commands
@@ -83,12 +85,13 @@ class PipelineWorker(threading.Thread):
                     previous_stdout.close()
                 previous_stdout = process.stdout
                 self.processes.append(process)
-                LOG.info("Pipeline '%s': proses dimulakan (pid=%s): %s", self.pipeline.name, process.pid, command[0])
+                LOG.info(
+                    "Pipeline '%s': proses dimulakan (pid=%s): %s",
+                    self.pipeline.name, process.pid, command[0],
+                )
 
             while not self.stop_event.is_set():
                 codes = [process.poll() for process in self.processes]
-                # Allow downstream stages to drain data after an upstream stage
-                # exits normally. A failed stage or exited final stage stops it.
                 failed = next((code for code in codes[:-1] if code not in (None, 0)), None)
                 if failed is not None:
                     return failed
@@ -117,7 +120,6 @@ class PipelineWorker(threading.Thread):
         if not running:
             self.processes = []
             return
-
         for process in running:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -149,6 +151,26 @@ class PipelineWorker(threading.Thread):
         self.processes = []
 
 
+def _wait_udp_port_bound(
+    port: int,
+    timeout: float,
+    stop_event: threading.Event,
+    worker: PipelineWorker,
+) -> bool:
+    """Wait until a local UDP service has bound its receiver port."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and not stop_event.is_set() and worker.is_alive():
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+        finally:
+            probe.close()
+        stop_event.wait(0.1)
+    return False
+
+
 def run_supervisor(config: AppConfig) -> int:
     errors = validate_config(config)
     if errors:
@@ -173,19 +195,41 @@ def run_supervisor(config: AppConfig) -> int:
 
     workers = [PipelineWorker(pipeline, config, stop_event) for pipeline in pipelines]
     LOG.info("Tetra-pi supervisor bermula dengan %d pipeline.", len(workers))
+    startup_failure = False
     try:
+        # Start listener services (e.g. Telive UDP receiver) before dependants.
         for worker in workers:
             worker.start()
+            port = worker.pipeline.ready_udp_port
+            if port is not None:
+                LOG.info("Menunggu UDP listener %s untuk pipeline '%s'.", port, worker.pipeline.name)
+                if not _wait_udp_port_bound(
+                    port, worker.pipeline.ready_timeout_seconds, stop_event, worker,
+                ):
+                    LOG.error(
+                        "Pipeline '%s' tidak membuka UDP port %s dalam %.1f saat.",
+                        worker.pipeline.name, port, worker.pipeline.ready_timeout_seconds,
+                    )
+                    startup_failure = True
+                    stop_event.set()
+                    break
+                LOG.info("UDP listener %s tersedia.", port)
+
         while any(worker.is_alive() for worker in workers):
             for worker in workers:
                 worker.join(timeout=0.25)
     finally:
         stop_event.set()
         for worker in workers:
-            worker.join(timeout=config.service.shutdown_timeout_seconds + 2)
+            if worker.ident is not None:
+                worker.join(timeout=config.service.shutdown_timeout_seconds + 2)
         for signum, handler in previous_handlers.items():
             signal.signal(signum, handler)
 
     LOG.info("Semua pipeline telah dihentikan.")
-    failures = [worker.terminal_exit_code for worker in workers if worker.terminal_exit_code not in (None, 0)]
-    return 1 if failures else 0
+    failures = [
+        worker.terminal_exit_code
+        for worker in workers
+        if worker.terminal_exit_code not in (None, 0)
+    ]
+    return 1 if failures or startup_failure else 0
