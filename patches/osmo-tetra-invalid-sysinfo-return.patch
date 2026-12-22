@@ -1,0 +1,6 @@
+diff --git a/src/tetra_upper_mac.c b/src/tetra_upper_mac.c
+--- a/src/tetra_upper_mac.c
++++ b/src/tetra_upper_mac.c
+@@ -135 +135 @@
+-	if (sid.mle_si.bs_service_details==0) return;
++	if (sid.mle_si.bs_service_details==0) return -1;
