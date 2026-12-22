@@ -2,34 +2,35 @@
 
 | Component | Upstream | Role | Status |
 |---|---|---|---|
-| Telive | https://github.com/sq5bpf/telive-2 | Signalling, call handling, audio/recording scripts | Candidate; test on target |
-| osmo-tetra fork | https://github.com/sq5bpf/osmo-tetra-sq5bpf-2 | TETRA MAC/PHY decoder (`tetra-rx`) | Experimental candidate |
-| tetra-rtlsdr | https://github.com/alphafox02/tetra-rtlsdr | RTL-SDR DQPSK demodulator | GPL-3.0-or-later stated in upstream README; external dependency |
-| GNU Radio | https://www.gnuradio.org/ | Alternative headless receiver flowgraph runtime | Fallback candidate |
-| ALSA | https://www.alsa-project.org/ | Local audio output | Future audio sink |
+| RTL-SDR frontend | https://github.com/alphafox02/tetra-rtlsdr | DQPSK demodulator | Built by helper; external dependency |
+| TETRA decoder | https://github.com/sq5bpf/osmo-tetra-sq5bpf-2 | `tetra-rx` PHY/MAC decoder and UDP output | Experimental upstream; build from source |
+| Telive | https://github.com/sq5bpf/telive-2 | Signalling, call handling and clear-call playback | Built by helper; ncurses UI managed in a pseudo-terminal |
+| ETSI ACELP codec | https://github.com/sq5bpf/install-tetra-codec | `cdecoder` / `sdecoder` speech conversion | Installed separately by operator; not bundled |
+| ALSA | https://www.alsa-project.org/ | Local speaker output | Uses `aplay` |
+| FFmpeg | https://ffmpeg.org/ | Encode raw PCM to MP3 | Debian package dependency for Icecast output |
+| libshout | https://github.com/xiph/Icecast-libshout | Icecast source protocol | HTTP source with MP3 format |
 | Icecast | https://icecast.org/ | Network audio distribution | Target compatibility: 2.4+ |
 
-## Current receive pipeline
-
-The documented single-channel pipeline is:
+## Receive pipeline
 
 ```sh
-tetra-rtlsdr -f FREQUENCY_HZ -g GAIN | tetra-rx -r -s /dev/stdin
+tetra-rtlsdr -f FREQUENCY_HZ -g 0 | tetra-rx -r -s /dev/stdin
 ```
 
-The exact frequency and gain are configuration values, not defaults. The example TOML is disabled until the operator supplies an authorized frequency. `tetra-rx` expects an unpacked bitstream (one bit per byte) from its input.
+The frontend emits the unpacked bitstream expected by `tetra-rx`. The decoder sends decoded signalling to Telive using `TETRA_HACK_IP`, `TETRA_HACK_PORT` and `TETRA_HACK_RXID`; the sample uses loopback UDP port 7379.
 
-## Validation gates
+## Speech codec installation
 
-- Confirm ARM64 and Debian 13 package compatibility.
-- Build each dependency from a clean checkout.
-- Test RTL-SDR detection and sustained sample streaming.
-- Validate decoder output with lawful test traffic.
-- Confirm audio sample rate, bit depth, signedness, endianness, and channel count.
-- Test Icecast source authentication and reconnect behavior.
+Telive's live `tplay` path sends ACELP frames through `cdecoder` and `sdecoder`. Install those executables separately using the upstream codec installer. Read that installer and review the ETSI terms before running it. Its documentation warns against redistributing the reference codec source or precompiled binaries without confirming the licensing position.
+
+The example configuration expects `/tetra/bin/cdecoder` and `/tetra/bin/sdecoder`.
+
+## Build helper
+
+`scripts/build-upstreams.sh` installs Debian development dependencies, checks out the RTL frontend, decoder and Telive into `/opt/tetra-pi/upstream`, builds the binaries and records commit hashes in `UPSTREAM-VERSIONS.txt`. Upstream source remains outside this repository.
 
 ## Licensing and stability
 
-Third-party components are executed as external dependencies; their source is not copied into this repository. Record the license and pinned revision used on each target installation. The `tetra-rtlsdr` upstream README states GPL-3.0-or-later. Telive states GPLv3. The osmo-tetra fork includes substantial upstream-derived code; review its repository and original copyright/license notices before redistribution.
+Third-party components retain their own licenses. The RTL frontend states GPL-3.0-or-later; Telive states GPLv3. Review the osmo-tetra fork and inherited notices before redistribution. The ETSI speech codec is not bundled or redistributed here.
 
-The osmo-tetra fork explicitly describes itself as work in progress and warns about crashes with real-world traffic. Treat receiver stability as unproven until soak testing succeeds.
+The decoder fork describes itself as work in progress and warns about crashes with real-world traffic. Treat stability as unproven until soak testing succeeds. Telive's upstream live-playback selection skips calls marked as encrypted; Tetra-pi does not configure `TETRA_KEYS` or provide key recovery/decryption controls. Only receive and relay communications the operator is authorized to receive.
