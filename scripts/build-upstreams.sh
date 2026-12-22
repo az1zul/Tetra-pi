@@ -52,6 +52,7 @@ TELIVE_DIR="$BASE_DIR/telive-2"
 # keeps the checkout clean and lets later runs fast-forward normally.
 unapply_osmo_compat_patch() {
   if [ -d "$OSMO_DIR/.git" ] && [ -f "$OSMO_COMPAT_PATCH" ] &&
+     ! git -C "$OSMO_DIR" diff --quiet -- src/tetra_upper_mac.c &&
      git -C "$OSMO_DIR" apply --reverse --check "$OSMO_COMPAT_PATCH" >/dev/null 2>&1; then
     echo "Revert temporary osmo-tetra compatibility patch before update"
     git -C "$OSMO_DIR" apply --reverse "$OSMO_COMPAT_PATCH"
