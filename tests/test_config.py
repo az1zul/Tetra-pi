@@ -1,0 +1,72 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from tetra_pi.config import ConfigError, load_config, validate_config
+
+
+class ConfigTests(unittest.TestCase):
+    def write_config(self, content: str) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "config.toml"
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def test_load_disabled_pipeline(self):
+        path = self.write_config('''
+[service]
+log_level = "INFO"
+[[pipelines]]
+name = "rx"
+enabled = false
+commands = [["not-installed-command"]]
+''')
+        config = load_config(path)
+        self.assertEqual(len(config.pipelines), 1)
+        self.assertEqual(config.enabled_pipelines, ())
+        self.assertEqual(validate_config(config), [])
+
+    def test_duplicate_pipeline_name_rejected(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "rx"
+[[pipelines]]
+name = "rx"
+''')
+        with self.assertRaises(ConfigError):
+            load_config(path)
+
+    def test_enabled_pipeline_requires_executable(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "rx"
+enabled = true
+commands = [["definitely-not-a-real-tetra-pi-command"]]
+''')
+        config = load_config(path)
+        errors = validate_config(config)
+        self.assertTrue(any("program tidak dijumpai" in error for error in errors))
+
+    def test_missing_environment_variable_is_reported(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "rx"
+enabled = true
+commands = [["/bin/echo", "${MISSING_TETRA_PI_VARIABLE}"]]
+''')
+        errors = validate_config(load_config(path))
+        self.assertTrue(any("belum ditetapkan" in error for error in errors))
+
+    def test_bad_restart_policy_rejected(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "rx"
+restart = "sometimes"
+''')
+        with self.assertRaises(ConfigError):
+            load_config(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
