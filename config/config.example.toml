@@ -1,0 +1,26 @@
+# Tetra-pi configuration
+# Copy to /etc/tetra-pi/config.toml and edit before enabling the service.
+
+[service]
+log_level = "INFO"
+shutdown_timeout_seconds = 10
+restart_delay_seconds = 2
+restart_delay_max_seconds = 30
+
+# One pipeline is a sequence of commands connected by stdin/stdout pipes.
+# It is disabled by default. Set enabled = true only after replacing the
+# frequency placeholder with a frequency you are legally authorized to monitor.
+[[pipelines]]
+name = "rtl-single-channel"
+enabled = false
+restart = "on-failure"
+
+commands = [
+  ["tetra-rtlsdr", "-f", "<SET_AUTHORIZED_FREQUENCY_HZ>", "-g", "0"],
+  ["tetra-rx", "-r", "-s", "/dev/stdin"]
+]
+
+[pipelines.env]
+TETRA_HACK_IP = "127.0.0.1"
+TETRA_HACK_PORT = "7379"
+TETRA_HACK_RXID = "1"
