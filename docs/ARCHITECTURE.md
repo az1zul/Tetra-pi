@@ -1,43 +1,54 @@
 # Architecture
 
 ## Principles
+
 - Headless-first; no graphical desktop required.
-- systemd manages lifecycle, restart policy, and shutdown.
-- Receiver, decoder, signalling, audio, and management remain separate.
-- Expose status and useful logs.
-- Validate actual decoder output before fixing interfaces.
+- systemd manages lifecycle, restart policy and shutdown.
+- Receiver, Telive signalling, audio conversion and output sinks remain separate.
+- Expose status and useful logs through the CLI and journald.
+- Keep third-party tools external and record their checked-out revisions.
 
 ## Data flow
+
 ```text
 RTL-SDR
-  -> receiver / demodulator
-  -> TETRA bitstream
+  -> tetra-rtlsdr demodulator
+  -> unpacked TETRA bitstream
   -> tetra-rx decoder
-  -> signalling / call handling (Telive)
-  -> decoded voice audio (format to be verified)
-  -> audio fan-out
+  -> UDP to Telive listener
+  -> Telive call/signalling handling
+  -> ACELP frames to tplay stdin
+  -> cdecoder -> sdecoder
+  -> S16_LE PCM (configured as 8 kHz mono)
+  -> independent output workers
        -> ALSA speaker
-       -> encoder / Icecast source client -> Icecast
+       -> FFmpeg MP3 encoder -> libshout HTTP source -> Icecast
 ```
 
-## Receiver choices
+## Startup ordering
 
-### tetra-rtlsdr
-https://github.com/alphafox02/tetra-rtlsdr
+The sample configuration lists the Telive pseudo-terminal pipeline before the receiver pipeline. The supervisor launches Telive's upstream `rxx` script inside a 203x60 pseudo-terminal and waits for its configured UDP port to be bound before it starts the RTL-SDR pipeline. A dependent pipeline is rejected by config validation if the required pipeline is disabled or listed after it.
 
-Evaluate as a lightweight C frontend for RTL-SDR. Its license was not established in the initial review; treat it as an external optional dependency only. Do not vendor its source until licensing is confirmed.
+## Receiver and decoder
 
-### GNU Radio fallback
-Use the GNU Radio 3.10 headless flowgraphs in https://github.com/sq5bpf/telive-2 as the documented fallback, subject to ARM64 build and runtime testing.
+- RTL frontend: https://github.com/alphafox02/tetra-rtlsdr
+- Decoder: https://github.com/sq5bpf/osmo-tetra-sq5bpf-2
+- GNU Radio 3.10 headless flowgraphs from https://github.com/sq5bpf/telive-2 remain a fallback if the C frontend is unsuitable on the target Pi.
+- The current helper builds the C frontend and decoder as external tools and records their source revisions.
 
-## Decoder and Telive
-- Decoder candidate: https://github.com/sq5bpf/osmo-tetra-sq5bpf-2
-- Telive candidate: https://github.com/sq5bpf/telive-2
-- Confirm process interfaces, UDP ports, output paths, and runtime dependencies on the target Pi.
-- Do not use Telive's terminal UI as the service supervisor.
+## Telive and speech codec
 
-## Open decisions
-- Exact decoded PCM format and framing.
-- Audio fan-out mechanism.
-- Whether recording is opt-in.
-- Preferred receiver frontend after ARM64 stability tests.
+Telive runs inside a managed pseudo-terminal because its upstream interface is ncurses-based. Tetra-pi installs a `tplay` replacement that receives ACELP bytes on stdin and invokes the upstream `cdecoder` / `sdecoder` binaries. The speech codec is installed separately by the operator; it is not bundled here.
+
+## Audio and Icecast
+
+The bridge assumes that `sdecoder` produces signed 16-bit little-endian PCM at 8 kHz mono, following the upstream Telive playback/recording workflow. This must still be confirmed using the actual codec binaries on the Pi.
+
+Local ALSA and network Icecast output use separate bounded queues and worker threads. FFmpeg encodes MP3, and libshout handles the HTTP source connection. Icecast credentials come from a restricted systemd environment file, never from command-line arguments. A failed Icecast connection is retried without blocking the local speaker worker.
+
+## Open technical gates
+
+- Confirm the codec output format and timing on the Pi.
+- Test ALSA device selection and service-account permissions.
+- Test Icecast 2.4+ authentication, playback and reconnect behaviour.
+- Run long-duration receive/decoder soak tests; the upstream decoder is experimental.
