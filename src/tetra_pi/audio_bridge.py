@@ -279,9 +279,10 @@ class LibShoutClient:
         for name in ("shout_set_host", "shout_set_user", "shout_set_password", "shout_set_mount"):
             getattr(lib, name).argtypes = [ctypes.c_void_p, ctypes.c_char_p]
             getattr(lib, name).restype = ctypes.c_int
-        for name in ("shout_set_port", "shout_set_protocol"):
-            getattr(lib, name).argtypes = [ctypes.c_void_p, ctypes.c_uint]
-            getattr(lib, name).restype = ctypes.c_int
+        lib.shout_set_port.argtypes = [ctypes.c_void_p, ctypes.c_ushort]
+        lib.shout_set_port.restype = ctypes.c_int
+        lib.shout_set_protocol.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        lib.shout_set_protocol.restype = ctypes.c_int
         if hasattr(lib, "shout_set_tls"):
             lib.shout_set_tls.argtypes, lib.shout_set_tls.restype = [ctypes.c_void_p, ctypes.c_int], ctypes.c_int
         if hasattr(lib, "shout_set_content_format"):
