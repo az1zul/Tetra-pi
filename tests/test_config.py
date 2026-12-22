@@ -44,8 +44,7 @@ name = "rx"
 enabled = true
 commands = [["definitely-not-a-real-tetra-pi-command"]]
 ''')
-        config = load_config(path)
-        errors = validate_config(config)
+        errors = validate_config(load_config(path))
         self.assertTrue(any("program tidak dijumpai" in error for error in errors))
 
     def test_missing_environment_variable_is_reported(self):
@@ -66,6 +65,55 @@ restart = "sometimes"
 ''')
         with self.assertRaises(ConfigError):
             load_config(path)
+
+    def test_udp_readiness_port_is_validated(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "telive"
+ready_udp_port = 7379
+ready_timeout_seconds = 30
+''')
+        config = load_config(path)
+        self.assertEqual(config.pipelines[0].ready_udp_port, 7379)
+        self.assertEqual(config.pipelines[0].ready_timeout_seconds, 30.0)
+
+    def test_bad_udp_readiness_port_rejected(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "telive"
+ready_udp_port = 70000
+''')
+        with self.assertRaises(ConfigError):
+            load_config(path)
+
+    def test_enabled_dependency_must_be_listed_first(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "receiver"
+enabled = true
+requires = ["telive"]
+commands = [["/bin/true"]]
+[[pipelines]]
+name = "telive"
+enabled = true
+commands = [["/bin/true"]]
+''')
+        errors = validate_config(load_config(path))
+        self.assertTrue(any("mesti disenaraikan sebelum" in error for error in errors))
+
+    def test_enabled_pipeline_requires_declared_dependency_to_be_enabled(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "telive"
+enabled = false
+[[pipelines]]
+name = "receiver"
+enabled = true
+requires = ["telive"]
+commands = [["/bin/true"]]
+''')
+        errors = validate_config(load_config(path))
+        self.assertTrue(any("memerlukan pipeline 'telive' diaktifkan" in error for error in errors))
 
 
 if __name__ == "__main__":
