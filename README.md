@@ -12,6 +12,7 @@ The first runtime milestone includes:
 - Process monitoring, graceful shutdown, and configurable restart policies.
 - `systemd` service integration and a non-destructive installer.
 - Hardware/dependency diagnostics and unit tests.
+- A helper script to build the upstream RTL-SDR frontend and TETRA decoder on Debian-based Pi systems.
 
 **Not implemented yet:** TETRA call/audio decoding, ALSA speaker playback, Icecast streaming, and Telive UI integration. Those require validation of the real voice codec output and the target Raspberry Pi environment.
 
@@ -20,13 +21,16 @@ The first runtime milestone includes:
 ```sh
 git clone https://github.com/az1zul/Tetra-pi.git
 cd Tetra-pi
+sudo ./scripts/build-upstreams.sh
 sudo ./scripts/install.sh
 sudo nano /etc/tetra-pi/config.toml
 sudo tetra-pi validate
 sudo tetra-pi doctor
 ```
 
-The example receiver pipeline is disabled by default. Replace `<SET_AUTHORIZED_FREQUENCY_HZ>` with a frequency you are legally authorized to monitor, verify that `tetra-rtlsdr` and `tetra-rx` are installed, and then set `enabled = true`.
+The build helper installs the required Debian development packages, builds upstream tools under `/opt/tetra-pi/upstream`, and installs `tetra-rtlsdr` and `tetra-rx` into `/usr/local/bin`. It records the source revisions used. Upstream source is kept outside this repository.
+
+The example receiver pipeline is disabled by default. Replace `<SET_AUTHORIZED_FREQUENCY_HZ>` with a frequency you are legally authorized to monitor, verify that both binaries are installed, and then set `enabled = true`.
 
 Enable the service only after validation:
 
