@@ -1,0 +1,28 @@
+[Unit]
+Description=Tetra-pi TETRA receiver supervisor
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+Type=simple
+User=tetra-pi
+Group=tetra-pi
+WorkingDirectory=/var/lib/tetra-pi
+ExecStart=/usr/local/bin/tetra-pi --config /etc/tetra-pi/config.toml daemon
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=25
+KillMode=mixed
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
