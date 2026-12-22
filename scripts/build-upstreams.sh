@@ -19,7 +19,9 @@ if ! command -v apt-get >/dev/null 2>&1; then
   exit 1
 fi
 
-apt-get update
+# Iterative testing mode: skip apt-get update and apt-get upgrade.
+# Keep package installation so missing dependencies can still be installed
+# using the package indexes already present on the Pi.
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   build-essential cmake git pkg-config \
   libliquid-dev librtlsdr-dev libosmocore-dev \
@@ -46,16 +48,23 @@ RTL_DIR="$BASE_DIR/tetra-rtlsdr"
 OSMO_DIR="$BASE_DIR/osmo-tetra-sq5bpf-2"
 TELIVE_DIR="$BASE_DIR/telive-2"
 
-# Keep the upstream checkout clean between runs. We reverse only the
-# single compatibility edit made below, then reapply it after pulling.
+# Keep the upstream checkout clean between runs. Reverse only our local
+# compatibility edits before pulling, then reapply them after the update.
 unapply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if [ -d "$OSMO_DIR/.git" ] &&
      ! git -C "$OSMO_DIR" diff --quiet -- src/tetra_upper_mac.c; then
-    if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
+    if grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
       echo "Revert local rx_bcast() compatibility edit before upstream update"
-      sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\1;/' "$source_file"
+      sed -i -E 's/(if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return)[[:space:]]+-1[[:space:]]*;/\\1;/' "$source_file"
     fi
+  fi
+
+  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
+  marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
+  if [ -f "$crypto_source" ] && grep -Fqx "$marker" "$crypto_source"; then
+    echo "Revert local explicit talloc header include before upstream update"
+    sed -i "\|^$marker$|d;\|^#include <osmocom/core/talloc.h>$|d" "$crypto_source"
   fi
 }
 
@@ -64,18 +73,31 @@ apply_osmo_compat_fix() {
 
   # Newer GCC diagnoses this bare return as an error because rx_bcast()
   # returns int. Keep the original -1 "slot not filled" result used below.
-  if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
+  if grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
     echo "Apply rx_bcast() return-value compatibility fix"
-    sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]*;/\1 -1;/' "$source_file"
-  elif grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
+    sed -i -E 's/(if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return)[[:space:]]*;/\\1 -1;/' "$source_file"
+  elif grep -Eq 'if[[:space:]]*\\(sid\\.mle_si\\.bs_service_details[[:space:]]*==[[:space:]]*0\\)[[:space:]]*return[[:space:]]+-1[[:space:]]*;' "$source_file"; then
     echo "rx_bcast() return-value fix already present"
   else
     echo "Tidak jumpa baris SYSINFO yang dijangka dalam $source_file" >&2
     echo "Tiada perubahan dibuat; semak fungsi rx_bcast() secara manual." >&2
     exit 1
   fi
-}
 
+  crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
+  marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
+  if grep -Fqx '#include <osmocom/core/talloc.h>' "$crypto_source"; then
+    echo "Explicit Osmocom talloc header already present"
+  elif grep -Fqx '#include <osmocom/core/utils.h>' "$crypto_source"; then
+    echo "Add explicit Osmocom talloc header for Debian 13 compatibility"
+    sed -i "/^#include <osmocom\\/core\\/utils.h>$/a\\
+$marker\\
+#include <osmocom/core/talloc.h>" "$crypto_source"
+  else
+    echo "Tidak jumpa include utils.h dalam $crypto_source" >&2
+    exit 1
+  fi
+}
 unapply_osmo_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
