@@ -79,9 +79,6 @@ unapply_osmo_compat_fix() {
 unapply_osmo_compat_fix
 apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
-
-  # Newer GCC diagnoses this bare return as an error because rx_bcast()
-  # returns int. Keep the original -1 "slot not filled" result used below.
   if grep -Eq 'if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return[[:space:]]*;' "$source_file"; then
     echo "Apply rx_bcast() return-value compatibility fix"
     sed -i -E 's/(if[[:space:]]*\(sid\.mle_si\.bs_service_details[[:space:]]*==[[:space:]]*0\)[[:space:]]*return)[[:space:]]*;/\1 -1;/' "$source_file"
@@ -89,21 +86,31 @@ apply_osmo_compat_fix() {
     echo "rx_bcast() return-value fix already present"
   else
     echo "Tidak jumpa baris SYSINFO yang dijangka dalam $source_file" >&2
-    echo "Tiada perubahan dibuat; semak fungsi rx_bcast() secara manual." >&2
     exit 1
   fi
 
   crypto_source="$OSMO_DIR/src/crypto/tetra_crypto.c"
   marker='/* Tetra-pi compatibility: declare talloc allocation macros explicitly. */'
-  if grep -Fqx '#include <osmocom/core/talloc.h>' "$crypto_source"; then
+  if grep -Fq "$marker" "$crypto_source"; then
     echo "Explicit Osmocom talloc header already present"
-  elif grep -Fqx '#include <osmocom/core/utils.h>' "$crypto_source"; then
+  elif grep -Fq '#include <osmocom/core/utils.h>' "$crypto_source"; then
     echo "Add explicit Osmocom talloc header for Debian 13 compatibility"
-    sed -i "/^#include <osmocom\/core\/utils.h>$/a\
-$marker\
-#include <osmocom/core/talloc.h>" "$crypto_source"
+    sed -i '/^#include <osmocom\/core\/utils.h>$/a\
+'"$marker"'\
+'#include <osmocom/core/talloc.h>' "$crypto_source"
   else
     echo "Tidak jumpa include utils.h dalam $crypto_source" >&2
+    exit 1
+  fi
+
+  makefile="$OSMO_DIR/src/Makefile"
+  if grep -Fq "TETRA_PI_TALLOC_LINK_FIX" "$makefile"; then
+    echo "Explicit libtalloc link fix already present"
+  elif grep -Fq 'LDLIBS=`pkg-config --libs libosmocore 2> /dev/null` -losmocore -lm' "$makefile"; then
+    echo "Add explicit -ltalloc to tetra-rx link dependencies"
+    sed -i 's|-losmocore -lm$|-losmocore -ltalloc -lm # TETRA_PI_TALLOC_LINK_FIX|' "$makefile"
+  else
+    echo "Tidak jumpa baris LDLIBS yang dijangka dalam $makefile" >&2
     exit 1
   fi
 }
