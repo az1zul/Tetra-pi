@@ -270,13 +270,14 @@ class LibShoutClient:
     USAGE_AUDIO = 1
     PROTOCOL_HTTP = 0
 
-    def __init__(self, settings: IcecastSettings, password: str):
+    def __init__(self, settings: IcecastSettings, password: str, channels: int = 1):
         library_path = settings.libshout_path or ctypes.util.find_library("shout")
         if not library_path:
             raise RuntimeError("libshout tidak dijumpai; pasang libshout3 dan libshout3-dev.")
         self.lib = ctypes.CDLL(library_path)
         self.settings = settings
         self.password = password
+        self.channels = channels
         self.handle: int | None = None
         self._declare_api()
         self.lib.shout_init()
@@ -361,7 +362,7 @@ class LibShoutClient:
                 for key, value in (
                     (b"bitrate", str(self.settings.bitrate_kbps).encode()),
                     (b"samplerate", b"8000"),
-                    (b"channels", str(self.audio.channels).encode()),
+                    (b"channels", str(self.channels).encode()),
                 ):
                     self._check(self.lib.shout_set_audio_info(handle, key, value), "set_audio_info")
             self._check(self.lib.shout_open(handle), "open")
@@ -452,7 +453,9 @@ class IcecastSink:
 
     def _try_connect(self) -> bool:
         try:
-            self.sender = LibShoutClient(self.settings, self.password)
+            self.sender = LibShoutClient(
+                self.settings, self.password, channels=self.audio.channels,
+            )
             self.sender.connect()
             return True
         except Exception as exc:
