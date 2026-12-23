@@ -23,7 +23,7 @@ fi
 # from the package indexes already cached on this Raspberry Pi.
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   build-essential cmake git pkg-config \
-  libliquid-dev librtlsdr-dev libosmocore-dev \
+  libliquid-dev librtlsdr-dev libosmocore-dev libtalloc-dev \
   libncurses-dev libxml2-dev libshout3 libshout-dev \
   ffmpeg alsa-utils
 
@@ -64,6 +64,10 @@ unapply_osmo_compat_fix() {
      grep -Fq -- '-ltalloc'; then
     sed -i 's/ -ltalloc / /' "$makefile"
   fi
+  if ! git -C "$OSMO_DIR" show HEAD:src/Makefile 2>/dev/null |
+     grep -Fq -- '-include talloc.h'; then
+    sed -i 's/ -include talloc.h//g' "$makefile"
+  fi
 }
 
 apply_osmo_compat_fix() {
@@ -83,6 +87,12 @@ apply_osmo_compat_fix() {
   if ! grep -Fq -- '-ltalloc' "$makefile"; then
     sed -i 's/ -lm$/ -ltalloc -lm/' "$makefile"
   fi
+  # Force the real Talloc API macros in every translation unit. Without this,
+  # some upstream objects emit a plain talloc_free symbol that libtalloc does
+  # not export (the exported entry point is _talloc_free).
+  if ! grep -Fq -- '-include talloc.h' "$makefile"; then
+    sed -i 's/^CFLAGS=/CFLAGS=-include talloc.h /' "$makefile"
+  fi
 }
 unapply_osmo_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
@@ -92,6 +102,9 @@ apply_osmo_compat_fix
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
+# Rebuild from clean objects so all translation units receive the forced Talloc
+# header above; stale .o files can otherwise retain unresolved talloc_free calls.
+make -C "$OSMO_DIR/src" clean
 # Build the runtime receiver only; omit optional upstream test programs.
 make -C "$OSMO_DIR/src" -j"$JOBS" tetra-rx
 make -C "$TELIVE_DIR" -j"$JOBS"
