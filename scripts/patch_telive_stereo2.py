@@ -73,7 +73,7 @@ OLD_PLAYBACK = """\t\tfindtoplay(0);
 
 NEW_PLAYBACK = """\t\tif (audio_multi_mode()) {
 \t\t\t/* TPA1: magic[4], usage[1], payload length[2] (big-endian), TRA[1380]. */
-\t\t\tif (!ps_mute) {
+\t\t\tif ((!ps_mute)&&(matchidx(usage))) {
 \t\t\t\tunsigned char header[7]={'T','P','A','1',(unsigned char)usage,
 \t\t\t\t\t(unsigned char)((len>>8)&0xff),(unsigned char)(len&0xff)};
 \t\t\t\tif ((!playingfp)||(ferror(playingfp))) do_popen();
