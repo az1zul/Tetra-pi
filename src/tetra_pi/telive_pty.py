@@ -30,6 +30,18 @@ def _load_settings(config_path: str) -> dict:
     settings = raw.get("telive", {})
     if not isinstance(settings, dict):
         raise ValueError("Bahagian [telive] mesti table TOML.")
+    audio = raw.get("audio", {})
+    if not isinstance(audio, dict):
+        raise ValueError("Bahagian [audio] mesti table TOML.")
+    audio_mode = audio.get("mode", "single")
+    audio_channels = audio.get("channels", 2 if audio_mode == "stereo2" else 1)
+    if audio_mode not in {"single", "stereo2"}:
+        raise ValueError("audio.mode mesti 'single' atau 'stereo2'.")
+    expected_channels = 1 if audio_mode == "single" else 2
+    if isinstance(audio_channels, bool) or audio_channels != expected_channels:
+        raise ValueError(
+            f"audio.channels mesti {expected_channels} apabila audio.mode = '{audio_mode}'."
+        )
 
     def get_string(key: str, default: str) -> str:
         value = settings.get(key, default)
@@ -61,6 +73,7 @@ def _load_settings(config_path: str) -> dict:
         "rows": rows,
         "columns": columns,
         "startup_timeout": float(timeout),
+        "audio_mode": audio_mode,
     }
 
 
@@ -116,6 +129,10 @@ def run(config_path: str) -> int:
         "TETRA_LOGFILE": str(settings["log_file"]),
         "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/tetra/bin",
     })
+    if settings["audio_mode"] == "stereo2":
+        env["TETRA_AUDIO_MODE"] = "stereo2"
+    else:
+        env.pop("TETRA_AUDIO_MODE", None)
     # Do not provide keys, key recovery, or decryption configuration.
 
     child_pid, master_fd = pty.fork()
