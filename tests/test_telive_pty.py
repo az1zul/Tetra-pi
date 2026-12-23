@@ -22,6 +22,7 @@ class TelivePtyTests(unittest.TestCase):
             fake_rxx.write_text(
                 "#!/usr/bin/python3\n"
                 "import os,socket,time\n"
+                "with open(os.environ['TETRA_TEST_AUDIO_MODE_FILE'],'w') as f: f.write(os.environ.get('TETRA_AUDIO_MODE','unset'))\n"
                 "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n"
                 "s.bind(('127.0.0.1', int(os.environ['TETRA_PORT'])))\n"
                 "while True: time.sleep(0.2)\n",
@@ -37,7 +38,8 @@ class TelivePtyTests(unittest.TestCase):
                 f"out_dir = {json.dumps(str(root / 'in'))}\n"
                 f"log_file = {json.dumps(str(root / 'telive.log'))}\n"
                 f"console_log = {json.dumps(str(root / 'console.log'))}\n"
-                "startup_timeout_seconds = 5\n",
+                "startup_timeout_seconds = 5\n"
+                '[audio]\nmode = "stereo2"\nchannels = 2\n',
                 encoding="utf-8",
             )
             env = os.environ.copy()
