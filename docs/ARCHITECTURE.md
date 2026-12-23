@@ -17,9 +17,12 @@ RTL-SDR
   -> tetra-rx decoder
   -> UDP to Telive listener
   -> Telive call/signalling handling
-  -> ACELP frames to tplay stdin
-  -> cdecoder -> sdecoder
-  -> S16_LE PCM (configured as 8 kHz mono)
+  -> ACELP TRA frames to tplay stdin
+       -> single mode: one cdecoder -> sdecoder
+       -> stereo2 mode: up to two independent decoder pairs by usage ID
+  -> S16_LE PCM (8 kHz mono per decoder)
+       -> single mode: mono output
+       -> stereo2 mode: Left/Right interleaving to 8 kHz stereo
   -> independent output workers
        -> ALSA speaker
        -> FFmpeg MP3 encoder -> libshout HTTP source -> Icecast
@@ -42,7 +45,7 @@ Telive runs inside a managed pseudo-terminal because its upstream interface is n
 
 ## Audio and Icecast
 
-The bridge assumes that `sdecoder` produces signed 16-bit little-endian PCM at 8 kHz mono, following the upstream Telive playback/recording workflow. This must still be confirmed using the actual codec binaries on the Pi.
+The bridge assumes that each `sdecoder` produces signed 16-bit little-endian PCM at 8 kHz mono, following the upstream Telive playback/recording workflow. In stereo2 mode, two independent decoder outputs are assigned to Left and Right and interleaved. This must still be confirmed using the actual codec binaries on the Pi.
 
 Local ALSA and network Icecast output use separate bounded queues and worker threads. FFmpeg encodes MP3, and libshout handles the HTTP source connection. Icecast credentials come from a restricted systemd environment file, never from command-line arguments. A failed Icecast connection is retried without blocking the local speaker worker.
 
