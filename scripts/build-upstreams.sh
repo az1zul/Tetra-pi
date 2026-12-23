@@ -49,6 +49,7 @@ TELIVE_DIR="$BASE_DIR/telive-2"
 
 # Undo only compatibility edits made by this script, before pulling upstream.
 unapply_osmo_compat_fix() {
+  [ -d "$OSMO_DIR/.git" ] || return 0
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if git -C "$OSMO_DIR" show HEAD:src/tetra_upper_mac.c 2>/dev/null |
      grep -Fq 'sid.mle_si.bs_service_details==0) return;'; then
@@ -72,6 +73,7 @@ unapply_osmo_compat_fix() {
 
  
 unapply_telive_compat_fix() {
+  [ -d "$TELIVE_DIR/.git" ] || return 0
   source_file="$TELIVE_DIR/telive.c"
   if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
      grep -Fq 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);'; then
