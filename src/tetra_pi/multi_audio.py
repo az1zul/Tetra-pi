@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import subprocess
 import threading
@@ -181,7 +182,7 @@ class UsageDecoder:
 
     def start(self) -> None:
         for executable in (self.settings.cdecoder_path, self.settings.sdecoder_path):
-            if not subprocess.os.path.isfile(executable):
+            if not os.path.isfile(executable):
                 raise RuntimeError(f"Codec binary tidak dijumpai: {executable}")
         self.cproc = subprocess.Popen(
             [self.settings.cdecoder_path, "/dev/stdin", "/dev/stdout"],
@@ -276,6 +277,8 @@ class UsageDecoder:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+        if self.writer:
+            self.writer.join(timeout=2)
         if self.reader:
             self.reader.join(timeout=2)
         for process in (self.sproc, self.cproc):
