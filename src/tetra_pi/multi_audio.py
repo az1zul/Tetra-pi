@@ -36,8 +36,8 @@ def interleave_stereo(left: bytes, right: bytes, frame_bytes: int = PCM_FRAME_BY
         raise ValueError("frame_bytes mesti nombor genap positif")
     left = left[:frame_bytes]
     right = right[:frame_bytes]
-    left = left[:len(left) - (len(left) % 2)].ljust(frame_bytes, b"\\x00")
-    right = right[:len(right) - (len(right) % 2)].ljust(frame_bytes, b"\\x00")
+    left = left[:len(left) - (len(left) % 2)].ljust(frame_bytes, b"\x00")
+    right = right[:len(right) - (len(right) % 2)].ljust(frame_bytes, b"\x00")
     stereo = bytearray(frame_bytes * 2)
     for offset in range(0, frame_bytes, 2):
         target = offset * 2
