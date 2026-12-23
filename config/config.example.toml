@@ -45,8 +45,10 @@ startup_timeout_seconds = 30
 
 [audio]
 enabled = true
+mode = "single" # set to "stereo2" for two independent usage IDs on Left/Right
 sample_rate = 8000
-channels = 1
+channels = 1 # must be 2 when mode = "stereo2"
+stream_idle_timeout_seconds = 8
 local_enabled = true
 alsa_device = "default"
 aplay_path = "aplay"
