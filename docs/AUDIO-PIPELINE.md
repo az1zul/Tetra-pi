@@ -12,19 +12,33 @@ Telive passes ACELP frames to a program named `tplay` through stdin. Tetra-pi in
 
 The bridge does not put Icecast credentials in command-line arguments. The source password is read from an environment variable loaded by systemd from `/etc/tetra-pi/icecast.env`.
 
+## Single and stereo2 playback modes
+
+The default `single` mode preserves upstream Telive's original selection behaviour: Telive selects one active usage identifier and sends its ACELP frames to one decoder pair.
+
+The optional `stereo2` mode removes that single-`curplayingidx` playback bottleneck:
+
+1. Telive forwards each eligible, unencrypted `TRA` frame in a `TPA1` record containing its usage ID and 1380-byte payload.
+2. Tetra-pi allocates an independent `cdecoder` + `sdecoder` process pair to each of at most two active usage IDs.
+3. The first usage is routed to Left; the second is routed to Right.
+4. The two 8 kHz mono S16_LE decoder outputs are interleaved into 8 kHz stereo PCM for ALSA and, when enabled, Icecast.
+5. A decoder slot is released after no frame for that usage has arrived for `stream_idle_timeout_seconds` (default 8 seconds). A third simultaneous usage is not played until one of the two slots becomes free.
+
+This is dual-usage playback on one received RF carrier. It does not scan RF frequencies and does not combine more than two calls. Each codec remains mono; stereo is created by routing each independent decoded call to a separate speaker channel.
+
 ## Format assumptions
 
-Telive's playback script invokes `cdecoder` followed by `sdecoder`, then `aplay -fS16_LE`. Its recording/encoding workflow uses SoX with `-r 8k -e signed -b 16` on the speech decoder output. The current implementation therefore accepts only 8 kHz mono PCM; it rejects other sample rates/channel counts rather than silently misplaying audio.
-
-This is based on upstream scripts and still needs verification with the actual built codec on the target Pi.
+Each upstream speech decoder produces signed 16-bit little-endian PCM at 8 kHz mono. Stereo2 interleaves two such streams into 8 kHz, two-channel S16_LE PCM. The actual codec binaries still need validation on the target Pi.
 
 ## Example configuration
 
 ```toml
 [audio]
 enabled = true
+mode = "stereo2"
 sample_rate = 8000
-channels = 1
+channels = 2
+stream_idle_timeout_seconds = 8
 local_enabled = true
 alsa_device = "default"
 cdecoder_path = "/tetra/bin/cdecoder"
