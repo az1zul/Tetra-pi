@@ -43,6 +43,8 @@ class TelivePtyTests(unittest.TestCase):
             env = os.environ.copy()
             source_root = str(Path(__file__).resolve().parents[1] / "src")
             env["PYTHONPATH"] = source_root + os.pathsep + env.get("PYTHONPATH", "")
+            audio_mode_file = root / "audio-mode.txt"
+            env["TETRA_TEST_AUDIO_MODE_FILE"] = str(audio_mode_file)
             process = subprocess.Popen(
                 [sys.executable, "-m", "tetra_pi.telive_pty", "--config", str(config)],
                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -59,6 +61,10 @@ class TelivePtyTests(unittest.TestCase):
                         break
                     time.sleep(0.1)
                 self.assertTrue(ready, "Telive pseudo-terminal did not bind the UDP port")
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline and not audio_mode_file.exists():
+                    time.sleep(0.05)
+                self.assertEqual(audio_mode_file.read_text(encoding="utf-8"), "stereo2")
             finally:
                 process.terminate()
                 process.wait(timeout=8)
