@@ -49,7 +49,7 @@ class AudioBridgeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.toml"
             config.write_text(
-                '[audio]\\nmode = "stereo2"\\nchannels = 2\\n',
+                '[audio]\nmode = "stereo2"\nchannels = 2\n',
                 encoding="utf-8",
             )
             settings = load_bridge_settings(config)
@@ -70,7 +70,7 @@ class AudioBridgeTests(unittest.TestCase):
         self.assertEqual(mixed, struct.pack("<hh", 1200, 0))
 
     def test_traffic_record_contains_usage_and_payload_length(self):
-        payload = b"\\x55" * 1380
+        payload = b"\x55" * 1380
         record = encode_traffic_record(7, payload)
         self.assertEqual(record[:4], b"TPA1")
         self.assertEqual(record[4], 7)
@@ -83,20 +83,20 @@ class AudioBridgeTests(unittest.TestCase):
             cdecoder, sdecoder, aplay = root / "cdecoder", root / "sdecoder", root / "aplay"
             output, config = root / "stereo.raw", root / "config.toml"
             for executable in (cdecoder, sdecoder):
-                executable.write_text("#!/bin/sh\\nexec cat\\n", encoding="utf-8")
+                executable.write_text("#!/bin/sh\nexec cat\n", encoding="utf-8")
                 executable.chmod(0o755)
             aplay.write_text(
-                "#!/usr/bin/python3\\nimport os,sys\\n"
-                "with open(os.environ['TETRA_TEST_PCM_OUT'], 'wb') as f: f.write(sys.stdin.buffer.read())\\n",
+                "#!/usr/bin/python3\nimport os,sys\n"
+                "with open(os.environ['TETRA_TEST_PCM_OUT'], 'wb') as f: f.write(sys.stdin.buffer.read())\n",
                 encoding="utf-8",
             )
             aplay.chmod(0o755)
             config.write_text(
-                '[audio]\\nenabled = true\\nmode = "stereo2"\\nchannels = 2\\n'
-                'local_enabled = true\\nqueue_chunks = 8\\n'
-                f'cdecoder_path = "{cdecoder}"\\nsdecoder_path = "{sdecoder}"\\n'
-                f'aplay_path = "{aplay}"\\nlog_path = "{root / "audio.log"}"\\n'
-                '[icecast]\\nenabled = false\\n',
+                '[audio]\nenabled = true\nmode = "stereo2"\nchannels = 2\n'
+                'local_enabled = true\nqueue_chunks = 8\n'
+                f'cdecoder_path = "{cdecoder}"\nsdecoder_path = "{sdecoder}"\n'
+                f'aplay_path = "{aplay}"\nlog_path = "{root / "audio.log"}"\n'
+                '[icecast]\nenabled = false\n',
                 encoding="utf-8",
             )
             left_pcm = struct.pack("<h", 1200) * 690
