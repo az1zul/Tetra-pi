@@ -266,17 +266,18 @@ class UsageDecoder:
                 self.input_queue.put_nowait(_STOP)
             self.writer.join(timeout=2)
 
-        # Closing an old usage must not leave a codec process holding a pipe.
-        for process in (self.cproc, self.sproc):
-            if process and process.poll() is None:
-                process.terminate()
+        # Let the codec flush buffered speech after its input reaches EOF.
         for process in (self.cproc, self.sproc):
             if process and process.poll() is None:
                 try:
                     process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+                    process.terminate()
+                    try:
+                        process.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
         if self.writer:
             self.writer.join(timeout=2)
         if self.reader:
