@@ -28,8 +28,10 @@ _STOP = object()
 @dataclass(frozen=True)
 class AudioSettings:
     enabled: bool = True
+    mode: str = "single"
     sample_rate: int = 8000
     channels: int = 1
+    stream_idle_timeout_seconds: float = 8.0
     local_enabled: bool = True
     aplay_path: str = "aplay"
     alsa_device: str = "default"
@@ -94,12 +96,22 @@ def load_bridge_settings(config_path: str | Path) -> BridgeSettings:
     if not isinstance(audio_raw, dict) or not isinstance(ice_raw, dict):
         raise ConfigError("[audio] dan [icecast] mesti table TOML.")
 
-    # The bundled ETSI/Telive playback scripts convert ACELP to 8 kHz mono
-    # signed 16-bit PCM. No resampler is included, so reject other formats.
+    # Each ACELP decoder remains 8 kHz mono S16_LE. In stereo2 mode two
+    # independent mono decoder outputs are routed to Left and Right.
+    mode = _str(audio_raw, "mode", "single", "audio")
+    if mode not in {"single", "stereo2"}:
+        raise ConfigError("'audio.mode' mesti 'single' atau 'stereo2'.")
+    output_channels = 1 if mode == "single" else 2
+    channels = _int(audio_raw, "channels", output_channels, output_channels, output_channels, "audio")
+    idle_timeout = audio_raw.get("stream_idle_timeout_seconds", 8.0)
+    if isinstance(idle_timeout, bool) or not isinstance(idle_timeout, (int, float)) or not 2 <= float(idle_timeout) <= 60:
+        raise ConfigError("'audio.stream_idle_timeout_seconds' mesti antara 2 hingga 60.")
     audio = AudioSettings(
         enabled=_bool(audio_raw, "enabled", True, "audio"),
+        mode=mode,
         sample_rate=_int(audio_raw, "sample_rate", 8000, 8000, 8000, "audio"),
-        channels=_int(audio_raw, "channels", 1, 1, 1, "audio"),
+        channels=channels,
+        stream_idle_timeout_seconds=float(idle_timeout),
         local_enabled=_bool(audio_raw, "local_enabled", True, "audio"),
         aplay_path=_str(audio_raw, "aplay_path", "aplay", "audio"),
         alsa_device=_str(audio_raw, "alsa_device", "default", "audio"),
@@ -349,7 +361,7 @@ class LibShoutClient:
                 for key, value in (
                     (b"bitrate", str(self.settings.bitrate_kbps).encode()),
                     (b"samplerate", b"8000"),
-                    (b"channels", b"1"),
+                    (b"channels", str(self.audio.channels).encode()),
                 ):
                     self._check(self.lib.shout_set_audio_info(handle, key, value), "set_audio_info")
             self._check(self.lib.shout_open(handle), "open")
@@ -543,7 +555,12 @@ def _configure_logging(settings: AudioSettings) -> None:
     )
 
 
-def run_bridge(config_path: str | Path, input_stream: BinaryIO | None = None) -> int:
+def run_bridge(
+    config_path: str | Path,
+    input_stream: BinaryIO | None = None,
+    *,
+    multi: bool = False,
+) -> int:
     try:
         settings = load_bridge_settings(config_path)
     except ConfigError as exc:
@@ -551,6 +568,18 @@ def run_bridge(config_path: str | Path, input_stream: BinaryIO | None = None) ->
         return 2
     if not settings.audio.enabled:
         print("tetra-pi audio: bridge audio dinyahaktifkan dalam konfigurasi.", file=sys.stderr)
+        return 2
+
+    if multi:
+        if settings.audio.mode != "stereo2":
+            print("tetra-pi audio: Telive --multi memerlukan [audio] mode = \"stereo2\".", file=sys.stderr)
+            return 2
+        _configure_logging(settings.audio)
+        from .multi_audio import run_multi_bridge
+        return run_multi_bridge(settings, input_stream or sys.stdin.buffer)
+
+    if settings.audio.mode != "single":
+        print("tetra-pi audio: mode stereo2 mesti dimulakan oleh Telive dengan tplay --multi.", file=sys.stderr)
         return 2
 
     _configure_logging(settings.audio)
@@ -635,8 +664,12 @@ def main(argv: list[str] | None = None) -> int:
         prog="tplay", description="Telive ACELP to ALSA/Icecast audio bridge",
     )
     parser.add_argument("--config", default="/etc/tetra-pi/config.toml")
+    parser.add_argument(
+        "--multi", action="store_true",
+        help="terima rekod TRA berbingkai dan mainkan maksimum dua usage secara stereo",
+    )
     args = parser.parse_args(argv)
-    return run_bridge(args.config)
+    return run_bridge(args.config, multi=args.multi)
 
 
 if __name__ == "__main__":
