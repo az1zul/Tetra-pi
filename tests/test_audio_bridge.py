@@ -16,6 +16,7 @@ from tetra_pi.audio_bridge import (
     load_bridge_settings, run_bridge,
 )
 from tetra_pi.config import ConfigError
+from tetra_pi.multi_audio import encode_traffic_record, interleave_stereo
 
 
 class AudioBridgeTests(unittest.TestCase):
@@ -43,6 +44,76 @@ class AudioBridgeTests(unittest.TestCase):
             config.write_text("[audio]\nsample_rate = 44100\n", encoding="utf-8")
             with self.assertRaises(ConfigError):
                 load_bridge_settings(config)
+
+    def test_stereo2_configuration_requires_two_output_channels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.toml"
+            config.write_text(
+                '[audio]\\nmode = "stereo2"\\nchannels = 2\\n',
+                encoding="utf-8",
+            )
+            settings = load_bridge_settings(config)
+        self.assertEqual(settings.audio.mode, "stereo2")
+        self.assertEqual(settings.audio.channels, 2)
+
+    def test_stereo_interleaves_left_and_right_pcm(self):
+        left = struct.pack("<hh", 1000, -1000)
+        right = struct.pack("<hh", 2000, -2000)
+        self.assertEqual(
+            interleave_stereo(left, right, frame_bytes=4),
+            struct.pack("<hhhh", 1000, 2000, -1000, -2000),
+        )
+
+    def test_stereo_mixer_pads_an_idle_side_with_silence(self):
+        left = struct.pack("<h", 1200)
+        mixed = interleave_stereo(left, b"", frame_bytes=2)
+        self.assertEqual(mixed, struct.pack("<hh", 1200, 0))
+
+    def test_traffic_record_contains_usage_and_payload_length(self):
+        payload = b"\\x55" * 1380
+        record = encode_traffic_record(7, payload)
+        self.assertEqual(record[:4], b"TPA1")
+        self.assertEqual(record[4], 7)
+        self.assertEqual(int.from_bytes(record[5:7], "big"), 1380)
+        self.assertEqual(record[7:], payload)
+
+    def test_two_usage_decoders_are_routed_to_stereo_speaker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cdecoder, sdecoder, aplay = root / "cdecoder", root / "sdecoder", root / "aplay"
+            output, config = root / "stereo.raw", root / "config.toml"
+            for executable in (cdecoder, sdecoder):
+                executable.write_text("#!/bin/sh\\nexec cat\\n", encoding="utf-8")
+                executable.chmod(0o755)
+            aplay.write_text(
+                "#!/usr/bin/python3\\nimport os,sys\\n"
+                "with open(os.environ['TETRA_TEST_PCM_OUT'], 'wb') as f: f.write(sys.stdin.buffer.read())\\n",
+                encoding="utf-8",
+            )
+            aplay.chmod(0o755)
+            config.write_text(
+                '[audio]\\nenabled = true\\nmode = "stereo2"\\nchannels = 2\\n'
+                'local_enabled = true\\nqueue_chunks = 8\\n'
+                f'cdecoder_path = "{cdecoder}"\\nsdecoder_path = "{sdecoder}"\\n'
+                f'aplay_path = "{aplay}"\\nlog_path = "{root / "audio.log"}"\\n'
+                '[icecast]\\nenabled = false\\n',
+                encoding="utf-8",
+            )
+            left_pcm = struct.pack("<h", 1200) * 690
+            right_pcm = struct.pack("<h", -2300) * 690
+            framed = (
+                encode_traffic_record(3, left_pcm)
+                + encode_traffic_record(11, right_pcm)
+            )
+            with patch.dict(os.environ, {"TETRA_TEST_PCM_OUT": str(output)}):
+                result = run_bridge(config, io.BytesIO(framed), multi=True)
+            self.assertEqual(result, 0)
+            stereo = output.read_bytes()
+            self.assertGreater(len(stereo), 0)
+            left_samples = struct.unpack("<" + "h" * (len(stereo) // 4), stereo[0::4])
+            right_samples = struct.unpack("<" + "h" * (len(stereo) // 4), stereo[2::4])
+            self.assertIn(1200, left_samples)
+            self.assertIn(-2300, right_samples)
 
     def test_icecast_mount_must_be_absolute(self):
         with tempfile.TemporaryDirectory() as tmp:
