@@ -70,6 +70,34 @@ unapply_osmo_compat_fix() {
   fi
 }
 
+ 
+unapply_telive_compat_fix() {
+  source_file="$TELIVE_DIR/telive.c"
+  if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
+     grep -Fq 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);'; then
+    sed -i '/^int tune_grxml_receiver(char \*url,int rxid,uint32_t freq,int force);$/d' "$source_file"
+  fi
+  if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
+     grep -Fq 'int get_scan_range(char *list,int item);'; then
+    sed -i '/^int get_scan_range(char \*list,int item);$/d' "$source_file"
+  fi
+}
+
+apply_telive_compat_fix() {
+  source_file="$TELIVE_DIR/telive.c"
+  if ! grep -Fq 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);' "$source_file"; then
+    sed -i '/^#include "telive_receiver.h"$/a\
+\
+/* Forward declarations required by GCC 14 before their definitions below. */\
+int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);\
+int get_scan_range(char *list,int item);' "$source_file"
+  fi
+  if ! grep -Fq 'int get_scan_range(char *list,int item);' "$source_file"; then
+    echo "Tidak berjaya memasukkan prototype fungsi Telive dalam $source_file" >&2
+    exit 1
+  fi
+}
+
 apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
   if grep -Fq 'sid.mle_si.bs_service_details==0) return;' "$source_file"; then
@@ -95,10 +123,12 @@ apply_osmo_compat_fix() {
   fi
 }
 unapply_osmo_compat_fix
+unapply_telive_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
 apply_osmo_compat_fix
+apply_telive_compat_fix
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
