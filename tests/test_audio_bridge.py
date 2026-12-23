@@ -117,6 +117,20 @@ class AudioBridgeTests(unittest.TestCase):
             self.assertIn(1200, left_samples)
             self.assertIn(-2300, right_samples)
 
+    def test_stereo_channel_count_is_passed_to_libshout(self):
+        audio = AudioSettings(local_enabled=False, channels=2)
+        icecast = IcecastSettings(
+            enabled=True, host="127.0.0.1", port=8080,
+            password_env="TETRA_TEST_ICECAST_PASSWORD",
+        )
+        with patch.dict(os.environ, {"TETRA_TEST_ICECAST_PASSWORD": "secret"}):
+            with patch("tetra_pi.audio_bridge.LibShoutClient") as client_class:
+                sink = IcecastSink(audio, icecast)
+                self.assertTrue(sink._try_connect())
+                client_class.assert_called_once_with(
+                    icecast, "secret", channels=2,
+                )
+
     def test_icecast_mount_must_be_absolute(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.toml"
