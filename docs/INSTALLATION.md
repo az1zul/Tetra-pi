@@ -68,6 +68,20 @@ sudo tetra-pi doctor
 
 The installer adds the service account to the `audio` group. Configure the correct ALSA output and a device-specific udev rule for the RTL-SDR. Do not use broad world-writable USB permissions.
 
+## Two simultaneous calls on Left/Right (stereo2)
+
+To route up to two separate, unencrypted TETRA usage streams to a stereo speaker:
+
+1. Set `[audio]` to `mode = "stereo2"` and `channels = 2`. Keep the sample rate at 8000.
+2. Keep `local_enabled = true` for the speaker. Icecast can remain disabled.
+3. Re-run `sudo ./scripts/build-upstreams.sh` from this Tetra-pi checkout. The helper applies the maintained stereo2 patch to upstream `telive.c` before compiling Telive.
+4. Re-run `sudo ./scripts/install.sh` to install the updated Python bridge and PTY launcher while preserving the existing `/etc/tetra-pi/config.toml`.
+5. Restart with `sudo systemctl restart tetra-pi.service`.
+
+The first active usage ID is sent to Left and the second to Right. A third usage is ignored while both sides are occupied. A usage slot is released after `stream_idle_timeout_seconds` without another traffic frame (default 8 seconds). This feature works across time slots/usage IDs carried by the one tuned RF carrier; it does not frequency-scan.
+
+The Telive source patch is deliberately version-checked. If upstream `telive.c` changes around the patched functions, the build stops rather than applying a potentially incorrect edit. The build helper reverses its own patch before pulling upstream and reapplies it before compilation.
+
 ## Optional Icecast output
 
 The example port is set to 18080. Change it to match the Icecast listener you intend to use.
