@@ -18,8 +18,8 @@ if ! command -v apt-get >/dev/null 2>&1; then
   exit 1
 fi
 
-# Temporary testing mode: deliberately no apt-get update or upgrade.
-# apt-get install remains so missing dependencies can still be installed
+# Temporary testing mode: reuse the package indexes already cached on the Pi.
+# Dependencies are still installed when they are missing; no system upgrade is run.
 # from the package indexes already cached on this Raspberry Pi.
 DEBIAN_FRONTEND=noninteractive apt-get install -y \
   build-essential cmake git pkg-config \
