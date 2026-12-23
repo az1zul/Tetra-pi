@@ -2,6 +2,8 @@
 # Build upstream RTL-SDR, TETRA decoder and Telive tools.
 set -eu
 
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
 if [ "$(id -u)" -ne 0 ]; then
   echo "Jalankan skrip ini dengan sudo atau sebagai root." >&2
   exit 1
