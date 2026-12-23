@@ -110,8 +110,10 @@ class AudioBridgeTests(unittest.TestCase):
             self.assertEqual(result, 0)
             stereo = output.read_bytes()
             self.assertGreater(len(stereo), 0)
-            left_samples = struct.unpack("<" + "h" * (len(stereo) // 4), stereo[0::4])
-            right_samples = struct.unpack("<" + "h" * (len(stereo) // 4), stereo[2::4])
+            complete_frames = stereo[:len(stereo) - (len(stereo) % 4)]
+            sample_pairs = list(struct.iter_unpack("<hh", complete_frames))
+            left_samples = [left for left, _right in sample_pairs]
+            right_samples = [right for _left, right in sample_pairs]
             self.assertIn(1200, left_samples)
             self.assertIn(-2300, right_samples)
 
