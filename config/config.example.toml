@@ -23,7 +23,7 @@ enabled = false
 restart = "on-failure"
 requires = ["telive"]
 commands = [
-  ["tetra-rtlsdr", "-d", "0", "-f", "<SET_AUTHORIZED_FREQUENCY_HZ>", "-g", "0"],
+  ["tetra-rtlsdr", "-d", "0", "-p", "32", "-f", "<SET_AUTHORIZED_FREQUENCY_HZ>", "-g", "0"],
   ["tetra-rx", "-r", "-s", "/dev/stdin"]
 ]
 
