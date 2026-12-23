@@ -81,8 +81,17 @@ unapply_telive_compat_fix() {
   fi
   if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
      grep -Fq 'int get_scan_range(char *list,int item);'; then
-    sed -i '/^int get_scan_range(char \*list,int item);$/d' "$source_file"
+    sed -i '/^int get_scan_range(char *list,int item);$/d' "$source_file"
   fi
+}
+
+unapply_telive_stereo2_patch() {
+  [ -f "$TELIVE_DIR/telive.c" ] || return 0
+  python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" reverse "$TELIVE_DIR/telive.c"
+}
+
+apply_telive_stereo2_patch() {
+  python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" apply "$TELIVE_DIR/telive.c"
 }
 
 apply_telive_compat_fix() {
@@ -126,11 +135,13 @@ apply_osmo_compat_fix() {
 }
 unapply_osmo_compat_fix
 unapply_telive_compat_fix
+unapply_telive_stereo2_patch
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
 apply_osmo_compat_fix
 apply_telive_compat_fix
+apply_telive_stereo2_patch
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
@@ -165,6 +176,7 @@ install -m 0755 "$OSMO_DIR/src/tetra-rx" /usr/local/bin/tetra-rx
   git -C "$OSMO_DIR" rev-parse HEAD
   printf 'telive-2: '
   git -C "$TELIVE_DIR" rev-parse HEAD
+  printf 'tetra-pi telive stereo2 patch: 1\\n'
 } > "$BASE_DIR/UPSTREAM-VERSIONS.txt"
 
 printf '\nBuild selesai. Binary dipasang:\n'
