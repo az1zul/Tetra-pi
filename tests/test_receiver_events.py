@@ -55,6 +55,9 @@ class ReceiverLogCollectorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             database = Path(tmp) / "dashboard.sqlite3"
             initialize_database(database)
+            log_file = root / "receiver.log"
+            log_file.touch()
+            ReceiverLogCollector(database, log_file).poll_once()
             with sqlite3.connect(database) as connection:
                 connection.execute(
                     """
