@@ -62,10 +62,9 @@ class ReceiverLogCollectorTests(unittest.TestCase):
             with sqlite3.connect(database) as connection:
                 connection.execute(
                     """
-                    INSERT INTO receiver_monitor_state(
-                        singleton, lock_state, last_sync_at, updated_at
-                    )
-                    VALUES(1, 'LOCKED', ?, ?)
+                    UPDATE receiver_monitor_state
+                    SET lock_state='LOCKED', last_sync_at=?, updated_at=?
+                    WHERE singleton=1
                     """,
                     (
                         (datetime.now(timezone.utc) - timedelta(seconds=40)).isoformat(),
