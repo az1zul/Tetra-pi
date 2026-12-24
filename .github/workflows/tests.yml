@@ -23,6 +23,8 @@ jobs:
         run: PYTHONPATH=src python -m unittest discover -s tests -v
       - name: Compile Python sources
         run: python -m compileall -q src tests
+      - name: Check dashboard JavaScript syntax
+        run: node --check src/tetra_pi/dashboard_static/app.js
       - name: Dashboard import smoke test
         run: TETRA_PI_DATA_DIR="$RUNNER_TEMP/tetra-pi-data" TETRA_PI_MCC_FILE="data/ttt/TETRA_mcc.txt" PYTHONPATH=src python -c "from tetra_pi.dashboard_app import app; print(app.title)"
       - name: Validate example configuration
