@@ -53,7 +53,8 @@ class ReceiverLogCollectorTests(unittest.TestCase):
 
     def test_stale_sync_is_not_reported_as_locked(self):
         with tempfile.TemporaryDirectory() as tmp:
-            database = Path(tmp) / "dashboard.sqlite3"
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
             initialize_database(database)
             log_file = root / "receiver.log"
             log_file.touch()
