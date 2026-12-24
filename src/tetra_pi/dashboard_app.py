@@ -22,6 +22,8 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from .log_retention import RETENTION_CHOICES, list_archived_logs, purge_archived_logs
+
 from .dashboard_db import (
     delete_group,
     delete_radio_user,
@@ -102,6 +104,11 @@ class TTTImportInput(BaseModel):
     gssi_text: str | None = None
     ssi_text: str | None = None
     rec_gssi_text: str | None = None
+
+
+class RetentionPurgeInput(BaseModel):
+    days: int
+    confirm: bool = False
 
 
 def _secret(name: str) -> str:
@@ -400,6 +407,30 @@ def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
             "SELECT * FROM recordings ORDER BY started_at DESC LIMIT ?", (limit,)
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+@app.get("/api/logs/archives")
+def archived_log_preview(request: Request, days: int = 3) -> dict[str, Any]:
+    _require_login(request)
+    if days not in RETENTION_CHOICES:
+        raise HTTPException(status_code=422, detail=f"days mesti salah satu daripada {RETENTION_CHOICES}.")
+    candidates = list_archived_logs(days, data_dir=DATA_DIR)
+    return {
+        "days": days,
+        "count": len(candidates),
+        "bytes": sum(item.size_bytes for item in candidates),
+        "files": [item.name for item in candidates],
+    }
+
+
+@app.post("/api/logs/purge")
+def purge_logs(payload: RetentionPurgeInput, request: Request) -> dict[str, Any]:
+    _require_lan_admin(request)
+    if payload.days not in RETENTION_CHOICES:
+        raise HTTPException(status_code=422, detail=f"days mesti salah satu daripada {RETENTION_CHOICES}.")
+    if payload.confirm is not True:
+        raise HTTPException(status_code=400, detail="Pengesahan pemadaman diperlukan.")
+    return purge_archived_logs(payload.days, data_dir=DATA_DIR)
 
 
 @app.get("/api/logs/{log_name}")
