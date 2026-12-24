@@ -52,7 +52,7 @@ class TTTCompatibilityTests(unittest.TestCase):
         self.assertEqual(len([item for item in records if item.mcc == "340"]), 2)
         long_name = "Saint Pierre and Miquelon (Collectivité territoriale de la République française)"
         self.assertTrue(len(long_name) > 30)
-        self.assertEqual(parse_mcc(f"308;{long_name}\\n")[0].label, long_name)
+        self.assertEqual(parse_mcc("308;" + long_name + chr(10))[0].label, long_name)
 
     def test_selected_recording_gssis_round_trip(self):
         source = "90611\n90621\n90631\n"
