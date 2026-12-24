@@ -62,6 +62,11 @@ CREATE TABLE IF NOT EXISTS calls (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source_call_id TEXT,
     call_type TEXT NOT NULL DEFAULT 'unknown',
+    receiver_id TEXT,
+    usage_id TEXT,
+    address_type TEXT,
+    raw_ssi_1 TEXT,
+    raw_ssi_2 TEXT,
     carrier INTEGER,
     timeslot INTEGER,
     gssi TEXT,
@@ -130,6 +135,18 @@ def initialize_database(
     """Create tables and optionally seed the MCC reference list once."""
     with closing(_connect(database)) as connection:
         connection.executescript(_SCHEMA)
+        call_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(calls)").fetchall()
+        }
+        for column, column_type in (
+            ("receiver_id", "TEXT"),
+            ("usage_id", "TEXT"),
+            ("address_type", "TEXT"),
+            ("raw_ssi_1", "TEXT"),
+            ("raw_ssi_2", "TEXT"),
+        ):
+            if column not in call_columns:
+                connection.execute(f"ALTER TABLE calls ADD COLUMN {column} {column_type}")
         if mcc_text is not None:
             existing = connection.execute(
                 "SELECT COUNT(*) FROM mcc_reference"
