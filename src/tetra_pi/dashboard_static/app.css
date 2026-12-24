@@ -85,24 +85,25 @@ button { cursor:pointer; }
 .panel-heading p, .toolbar p { margin:5px 0 0; }
 .live-indicator { color:#75d6ab; display:flex; align-items:center; gap:7px; font-size:9px; font-weight:800; letter-spacing:.12em; }
 .waterfall-placeholder {
-  position:relative; height:230px; overflow:hidden; border-radius:8px;
+  position:relative; height:260px; overflow:hidden; border-radius:8px;
   background:linear-gradient(180deg,#0b1018,#0f1622 60%,#0a1019);
-  border:1px solid #222d41; display:grid; place-items:center;
+  border:1px solid #222d41; display:block;
 }
-.waterfall-grid {
-  position:absolute; inset:0; opacity:.42;
-  background-image:linear-gradient(rgba(80,116,167,.15) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(80,116,167,.15) 1px,transparent 1px);
-  background-size:36px 28px;
+#waterfall-canvas {
+  display:block; width:100%; height:100%; image-rendering:pixelated;
 }
-.waterfall-placeholder:after {
-  content:""; position:absolute; left:0; right:0; top:50%; height:1px;
-  background:rgba(104,148,212,.25);
+.waterfall-overlay {
+  position:absolute; top:9px; left:10px; right:10px;
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  pointer-events:none; color:#d8e4f8; font:10px ui-monospace,SFMono-Regular,Consolas,monospace;
+  text-shadow:0 1px 3px #000;
 }
-.waterfall-center { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; max-width:360px; padding:15px; }
-.waterfall-center strong { font-size:12px; }
-.waterfall-center span:last-child { font-size:10px; color:var(--muted); line-height:1.5; }
-.spectrum-icon { font-size:26px; color:#648ad3; }
+.waterfall-state {
+  border:1px solid #3b4e68; background:rgba(9,14,23,.78);
+  color:#94a9c9; border-radius:5px; padding:4px 7px; font-weight:800;
+}
+.waterfall-state.connected { color:#8ce0b7; border-color:#285843; }
+.waterfall-state.disconnected { color:#ff9ca8; border-color:#5d303a; }
 .service-list { display:flex; flex-direction:column; gap:0; }
 .service-row { display:flex; justify-content:space-between; align-items:center; padding:11px 0; border-bottom:1px solid rgba(48,57,75,.58); font-size:11px; }
 .service-row:last-child { border-bottom:0; }
