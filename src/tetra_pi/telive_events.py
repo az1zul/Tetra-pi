@@ -163,18 +163,39 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
 
     if active is not None:
         connection.execute(
-            "UPDATE calls SET state=?, encrypted=? WHERE id=?",
-            (state, int(event.encrypted), active[0]),
+            """
+            UPDATE calls SET
+                state=?,
+                encrypted=?,
+                receiver_id=COALESCE(?, receiver_id),
+                usage_id=COALESCE(?, usage_id),
+                address_type=COALESCE(?, address_type),
+                raw_ssi_1=COALESCE(?, raw_ssi_1),
+                raw_ssi_2=COALESCE(?, raw_ssi_2)
+            WHERE id=?
+            """,
+            (
+                state, int(event.encrypted),
+                event.fields.get("RX"), event.fields.get("IDX"),
+                event.fields.get("IDT"), event.fields.get("SSI"),
+                event.fields.get("SSI2"), active[0],
+            ),
         )
     else:
         connection.execute(
             """
             INSERT INTO calls(
-                source_call_id, call_type, started_at, encrypted, state
+                source_call_id, call_type, started_at, encrypted, state,
+                receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2
             )
-            VALUES (?, 'signalling', ?, ?, ?)
+            VALUES (?, 'signalling', ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (call_id, event.received_at, int(event.encrypted), state),
+            (
+                call_id, event.received_at, int(event.encrypted), state,
+                event.fields.get("RX"), event.fields.get("IDX"),
+                event.fields.get("IDT"), event.fields.get("SSI"),
+                event.fields.get("SSI2"),
+            ),
         )
 
 
