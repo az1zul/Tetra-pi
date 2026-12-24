@@ -292,7 +292,8 @@ class TeliveLogCollector:
                     event = parse_telive_log_line(line)
                     if event is not None:
                         event_key = hashlib.sha256(
-                            (log_path + "\0" + line).encode("utf-8", errors="replace")
+                            (log_path + "\0" + str(inode) + "\0" + str(line_start) +
+                             "\0" + line).encode("utf-8", errors="replace")
                         ).hexdigest()
                         cursor = connection.execute(
                             """
