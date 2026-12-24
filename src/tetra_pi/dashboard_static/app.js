@@ -65,7 +65,7 @@
 
   function updateWriteControls() {
     const disabled = !state.admin;
-    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import"].forEach(selector => {
+    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import", "#purge-logs"].forEach(selector => {
       const node = $(selector);
       if (node) node.disabled = disabled;
     });
@@ -397,6 +397,50 @@
     $("#log-content").textContent = result.missing ? "Log not found:\n" + result.path : (result.content || "(empty log)");
   }
 
+  function formatBytes(bytes) {
+    if (!bytes) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit += 1;
+    }
+    return value.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+  }
+
+  async function loadRetentionPreview() {
+    const days = Number($("#retention-days").value);
+    const result = await api("/api/logs/archives?days=" + days);
+    $("#retention-preview").textContent =
+      result.count + " archive(s) · " + formatBytes(result.bytes) + " eligible";
+    $("#purge-logs").disabled = !state.admin || result.count === 0;
+    return result;
+  }
+
+  async function purgeArchivedLogs() {
+    if (!state.admin) return;
+    try {
+      const preview = await loadRetentionPreview();
+      if (preview.count === 0) {
+        showToast("Tiada arkib lama untuk dipadam.");
+        return;
+      }
+      const days = Number($("#retention-days").value);
+      const message = "Padam " + preview.count + " fail arkib (" + formatBytes(preview.bytes) +
+        ") yang lebih lama daripada " + days + " hari? Fail log aktif tidak akan dipadam.";
+      if (!confirm(message)) return;
+      const result = await api("/api/logs/purge", {
+        method: "POST",
+        body: JSON.stringify({ days, confirm: true })
+      });
+      showToast("Dipadam " + result.deleted_count + " fail arkib. " + formatBytes(result.bytes_deleted) + " dibebaskan.");
+      await loadRetentionPreview();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
   async function loadStatistics() {
     const [groups, users, recordings] = await Promise.all([
       api("/api/groups"), api("/api/users"), api("/api/recordings?limit=1000")
@@ -429,7 +473,7 @@
       case "users": await loadUsers(); break;
       case "calls": await loadGroups(); await loadCalls(); break;
       case "frames": await loadFrames(); break;
-      case "logs": await loadLog(); break;
+      case "logs": await loadLog(); await loadRetentionPreview(); break;
       case "statistics": await loadStatistics(); break;
       case "recordings": await loadRecordings(); break;
     }
@@ -542,6 +586,8 @@
     $("#refresh-log").addEventListener("click", () => loadLog().catch(error => showToast(error.message, true)));
     $("#log-select").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
     $("#log-lines").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
+    $("#retention-days").addEventListener("change", () => loadRetentionPreview().catch(error => showToast(error.message, true)));
+    $("#purge-logs").addEventListener("click", purgeArchivedLogs);
     $("#refresh-stats").addEventListener("click", () => loadStatistics().catch(error => showToast(error.message, true)));
     $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
 
