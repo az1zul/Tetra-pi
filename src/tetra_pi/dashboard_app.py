@@ -17,8 +17,10 @@ import sqlite3
 import subprocess
 import time
 
-from .telive_events import TeliveLogCollector
 from typing import Any
+
+from .telive_events import TeliveLogCollector
+from .receiver_events import ReceiverLogCollector, get_receiver_status
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -63,22 +65,28 @@ _LOG_FILES = {
 
 app = FastAPI(title="Tetra-pi Dashboard", version="0.1.0")
 _TELIVE_COLLECTOR: TeliveLogCollector | None = None
+_RECEIVER_COLLECTOR: ReceiverLogCollector | None = None
 
 
 @app.on_event("startup")
-def _start_telive_collector() -> None:
-    global _TELIVE_COLLECTOR
-    if os.environ.get("TETRA_PI_TELIVE_COLLECTOR_ENABLED", "1") != "1":
-        return
-    if _TELIVE_COLLECTOR is None:
-        _TELIVE_COLLECTOR = TeliveLogCollector(DB_PATH, DATA_DIR / "telive.log")
-    _TELIVE_COLLECTOR.start()
+def _start_log_collectors() -> None:
+    global _TELIVE_COLLECTOR, _RECEIVER_COLLECTOR
+    if os.environ.get("TETRA_PI_TELIVE_COLLECTOR_ENABLED", "1") == "1":
+        if _TELIVE_COLLECTOR is None:
+            _TELIVE_COLLECTOR = TeliveLogCollector(DB_PATH, DATA_DIR / "telive.log")
+        _TELIVE_COLLECTOR.start()
+    if os.environ.get("TETRA_PI_RECEIVER_COLLECTOR_ENABLED", "1") == "1":
+        if _RECEIVER_COLLECTOR is None:
+            _RECEIVER_COLLECTOR = ReceiverLogCollector(DB_PATH, DATA_DIR / "receiver.log")
+        _RECEIVER_COLLECTOR.start()
 
 
 @app.on_event("shutdown")
-def _stop_telive_collector() -> None:
+def _stop_log_collectors() -> None:
     if _TELIVE_COLLECTOR is not None:
         _TELIVE_COLLECTOR.stop()
+    if _RECEIVER_COLLECTOR is not None:
+        _RECEIVER_COLLECTOR.stop()
 
 
 class LoginInput(BaseModel):
@@ -301,9 +309,11 @@ def overview(request: Request) -> dict[str, Any]:
         except (OSError, subprocess.TimeoutExpired):
             processes[label] = "unknown"
 
+    receiver_monitor = get_receiver_status(DB_PATH)
     return {
         "services": statuses,
         "processes": processes,
+        "receiver": receiver_monitor,
         "groups": len(list_groups(DB_PATH)),
         "users": len(list_radio_users(DB_PATH)),
         "recording_groups": len(list_recording_gssis(DB_PATH)),
