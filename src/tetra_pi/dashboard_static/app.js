@@ -1,0 +1,554 @@
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const state = {
+    authenticated: false, admin: false, groups: [], users: [], calls: [],
+    frames: [], recordings: [], overview: null, editingGroup: null,
+    editingUser: null, activeTab: "overview", toastTimer: null
+  };
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+
+  function showToast(message, isError = false) {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.style.borderColor = isError ? "#854452" : "#405575";
+    toast.classList.add("show");
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+  }
+
+  async function api(path, options = {}) {
+    const response = await fetch(path, {
+      credentials: "same-origin",
+      headers: {
+        ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {})
+      },
+      ...options
+    });
+    if (response.status === 401) {
+      showLogin();
+      throw new Error("Sesi telah tamat. Sila log masuk semula.");
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "Request gagal (" + response.status + ")");
+    return data;
+  }
+
+  function showLogin() {
+    state.authenticated = false;
+    state.admin = false;
+    $("#app-shell").classList.add("hidden");
+    $("#login-screen").classList.remove("hidden");
+    $("#login-password").focus();
+  }
+
+  function showApp(session) {
+    state.authenticated = true;
+    state.admin = Boolean(session.admin);
+    $("#login-screen").classList.add("hidden");
+    $("#app-shell").classList.remove("hidden");
+    const mode = $("#access-mode");
+    mode.textContent = state.admin ? "LAN · ADMIN" : "REMOTE · READ ONLY";
+    mode.style.borderColor = state.admin ? "#285843" : "#5c4c2b";
+    mode.style.color = state.admin ? "#8ce0b7" : "#e0bd78";
+    $("#footer-state").textContent = state.admin ? "LAN editing enabled" : "Remote session · read only";
+    updateWriteControls();
+  }
+
+  function updateWriteControls() {
+    const disabled = !state.admin;
+    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import"].forEach(selector => {
+      const node = $(selector);
+      if (node) node.disabled = disabled;
+    });
+  }
+
+  function setConnection(ok, label = "") {
+    const node = $("#connection-state");
+    node.innerHTML = '<i style="background:' + (ok ? "#49d39b" : "#ff697d") + '"></i> ' + escapeHtml(label || (ok ? "Connected" : "Disconnected"));
+  }
+
+  function statusClass(value) {
+    if (["active", "running", "connected"].includes(String(value).toLowerCase())) return "active";
+    if (["failed", "error", "inactive", "dead"].includes(String(value).toLowerCase())) return "failed";
+    return "unknown";
+  }
+
+  function serviceLabel(value) {
+    const map = { active: "RUNNING", inactive: "STOPPED", failed: "FAILED", dead: "STOPPED" };
+    return map[String(value).toLowerCase()] || String(value || "UNKNOWN").toUpperCase();
+  }
+
+  function currentClock() {
+    const now = new Date();
+    $("#system-time").textContent = now.toLocaleTimeString("en-GB");
+    $("#system-date").textContent = now.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function openTab(tab) {
+    state.activeTab = tab;
+    $$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === tab));
+    $$(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === "tab-" + tab));
+    loadTab(tab).catch(error => showToast(error.message, true));
+  }
+
+  async function loadOverview() {
+    const data = await api("/api/overview");
+    state.overview = data;
+    state.groups = await api("/api/groups");
+    state.users = await api("/api/users");
+    $("#group-count").textContent = state.groups.length;
+    $("#user-count").textContent = state.users.length;
+    $("#rec-count").textContent = state.groups.filter(group => group.rec).length;
+    const receiver = String(data.services?.["tetra-pi.service"] || "").toLowerCase();
+    const icecast = String(data.services?.["icecast25.service"] || "").toLowerCase();
+    $("#receiver-status").textContent = data.services?.["tetra-pi.service"] || "UNKNOWN";
+    $("#icecast-status").textContent = data.services?.["icecast25.service"] || "UNKNOWN";
+    $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
+    $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
+    $("#lock-status").textContent = "NO DATA";
+    $("#lock-note").textContent = "Sync event collector belum disambungkan";
+    $("#active-calls").textContent = "—";
+    renderServices(data.services || {});
+    setConnection(true, "Backend connected");
+    updateCallFilters();
+  }
+
+  function renderServices(services) {
+    const rows = Object.entries(services);
+    $("#service-list").innerHTML = rows.map(([name, value]) =>
+      '<div class="service-row"><span class="service-name"><span class="status-dot ' +
+      (statusClass(value) === "active" ? "green" : statusClass(value) === "failed" ? "red" : "grey") +
+      '"></span>' + escapeHtml(name) + '</span><span class="service-state ' +
+      statusClass(value) + '">' + escapeHtml(serviceLabel(value)) + '</span></div>'
+    ).join("") || '<div class="empty-state compact">No service status returned.</div>';
+  }
+
+  async function loadGroups() {
+    state.groups = await api("/api/groups");
+    renderGroups();
+    $("#group-count").textContent = state.groups.length;
+    $("#rec-count").textContent = state.groups.filter(group => group.rec).length;
+    updateCallFilters();
+  }
+
+  function renderGroups() {
+    const query = $("#group-search").value.trim().toLowerCase();
+    const filtered = state.groups.filter(group =>
+      (group.gssi + " " + group.label + " " + group.mcc + " " + group.mnc).toLowerCase().includes(query)
+    );
+    $("#groups-body").innerHTML = filtered.map(group =>
+      '<tr><td class="id-cell">' + escapeHtml(group.gssi) + '</td>' +
+      '<td>' + escapeHtml(group.last_seen || "—") + '</td>' +
+      '<td><input class="rec-check" type="checkbox" data-action="rec" data-gssi="' + escapeHtml(group.gssi) + '" ' +
+      (group.rec ? "checked " : "") + (state.admin ? "" : "disabled ") + 'aria-label="Record GSSI ' + escapeHtml(group.gssi) + '"></td>' +
+      '<td>' + escapeHtml(group.mcc) + '</td><td>' + escapeHtml(group.mnc) + '</td>' +
+      '<td><span class="badge">' + escapeHtml(group.priority) + '</span></td>' +
+      '<td>' + escapeHtml(group.label || "—") + '</td>' +
+      '<td>' + (group.lockout_skip ? '<span class="badge red">Skip</span>' : '<span class="badge">Normal</span>') + '</td>' +
+      '<td><div class="row-actions"><button class="small-action" data-action="edit-group" data-gssi="' + escapeHtml(group.gssi) +
+      '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '">Edit</button>' +
+      '<button class="small-action" data-action="delete-group" data-gssi="' + escapeHtml(group.gssi) +
+      '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '" ' +
+      (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>'
+    ).join("");
+    $("#groups-empty").classList.toggle("hidden", filtered.length > 0);
+    $("#groups-empty").textContent = state.groups.length ? "Tiada group untuk filter ini." : "Belum ada group. Import TETRA_GSSI.txt atau tambah TG baharu.";
+  }
+
+  function openGroupEditor(group = null) {
+    if (!state.admin) return showToast("Edit hanya dibenarkan melalui LAN.", true);
+    state.editingGroup = group ? { ...group } : null;
+    const form = $("#group-form");
+    form.reset();
+    form.elements.mcc.value = group?.mcc || "502";
+    form.elements.mnc.value = group?.mnc || "321";
+    form.elements.gssi.value = group?.gssi || "";
+    form.elements.label.value = group?.label || "";
+    form.elements.priority.value = String(group?.priority ?? 0);
+    form.elements.lockout_skip.checked = Boolean(group?.lockout_skip);
+    form.elements.gssi.readOnly = Boolean(group);
+    $("#group-editor-title").textContent = group ? "Edit GSSI " + group.gssi : "Add group";
+    $("#group-form-message").textContent = "";
+    $("#group-editor").classList.remove("hidden");
+    $("#group-editor").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function saveGroup(event) {
+    event.preventDefault();
+    if (!state.admin) return;
+    const form = event.currentTarget;
+    const payload = {
+      gssi: form.elements.gssi.value.trim(), mcc: form.elements.mcc.value.trim(),
+      mnc: form.elements.mnc.value.trim(), label: form.elements.label.value.trim(),
+      priority: Number(form.elements.priority.value), lockout_skip: form.elements.lockout_skip.checked
+    };
+    try {
+      await api("/api/groups", { method: "POST", body: JSON.stringify(payload) });
+      $("#group-form-message").textContent = "Saved.";
+      showToast("Group saved.");
+      await loadGroups();
+      setTimeout(() => $("#group-editor").classList.add("hidden"), 350);
+    } catch (error) {
+      $("#group-form-message").textContent = error.message;
+      showToast(error.message, true);
+    }
+  }
+
+  async function setRec(gssi, enabled) {
+    if (!state.admin) return;
+    try {
+      await api("/api/groups/" + encodeURIComponent(gssi) + "/record", {
+        method: "POST", body: JSON.stringify({ enabled })
+      });
+      showToast("REC " + (enabled ? "enabled" : "disabled") + " for " + gssi + ".");
+      await loadGroups();
+    } catch (error) {
+      showToast(error.message, true);
+      await loadGroups();
+    }
+  }
+
+  async function removeGroup(button) {
+    if (!state.admin) return;
+    const payload = { gssi: button.dataset.gssi, mcc: button.dataset.mcc, mnc: button.dataset.mnc };
+    if (!confirm("Padam GSSI " + payload.gssi + " dari database dashboard?")) return;
+    try {
+      await api("/api/groups", { method: "DELETE", body: JSON.stringify(payload) });
+      showToast("Group deleted.");
+      await loadGroups();
+    } catch (error) { showToast(error.message, true); }
+  }
+
+  async function loadUsers() {
+    state.users = await api("/api/users");
+    renderUsers();
+    $("#user-count").textContent = state.users.length;
+  }
+
+  function renderUsers() {
+    const query = $("#user-search").value.trim().toLowerCase();
+    const filtered = state.users.filter(user =>
+      (user.issi + " " + user.gssi + " " + user.label + " " + user.mcc + " " + user.mnc).toLowerCase().includes(query)
+    );
+    $("#users-body").innerHTML = filtered.map(user =>
+      '<tr><td class="id-cell">' + escapeHtml(user.issi) + '</td><td>' + escapeHtml(user.last_seen || "—") +
+      '</td><td class="id-cell">' + escapeHtml(user.gssi) + '</td><td>' + escapeHtml(user.mcc) +
+      '</td><td>' + escapeHtml(user.mnc) + '</td><td>' + escapeHtml(user.label || "—") +
+      '</td><td><div class="row-actions"><button class="small-action" data-action="edit-user" data-issi="' + escapeHtml(user.issi) +
+      '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
+      '" data-mnc="' + escapeHtml(user.mnc) + '">Edit</button><button class="small-action" data-action="delete-user" data-issi="' +
+      escapeHtml(user.issi) + '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
+      '" data-mnc="' + escapeHtml(user.mnc) + '" ' + (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>'
+    ).join("");
+    $("#users-empty").classList.toggle("hidden", filtered.length > 0);
+    $("#users-empty").textContent = state.users.length ? "Tiada user untuk filter ini." : "Belum ada user. Import TETRA_SSI.txt atau tambah radio ID baharu.";
+  }
+
+  function openUserEditor(user = null) {
+    if (!state.admin) return showToast("Edit hanya dibenarkan melalui LAN.", true);
+    state.editingUser = user ? { ...user } : null;
+    const form = $("#user-form");
+    form.reset();
+    form.elements.issi.value = user?.issi || "";
+    form.elements.gssi.value = user?.gssi || "";
+    form.elements.mcc.value = user?.mcc || "502";
+    form.elements.mnc.value = user?.mnc || "321";
+    form.elements.label.value = user?.label || "";
+    form.elements.last_seen.value = user?.last_seen || "";
+    form.elements.issi.readOnly = Boolean(user);
+    $("#user-editor-title").textContent = user ? "Edit ISSI " + user.issi : "Add user";
+    $("#user-form-message").textContent = "";
+    $("#user-editor").classList.remove("hidden");
+    $("#user-editor").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function saveUser(event) {
+    event.preventDefault();
+    if (!state.admin) return;
+    const form = event.currentTarget;
+    const payload = {
+      issi: form.elements.issi.value.trim(), gssi: form.elements.gssi.value.trim(),
+      mcc: form.elements.mcc.value.trim(), mnc: form.elements.mnc.value.trim(),
+      label: form.elements.label.value.trim(), last_seen: form.elements.last_seen.value.trim()
+    };
+    try {
+      await api("/api/users", { method: "POST", body: JSON.stringify(payload) });
+      $("#user-form-message").textContent = "Saved.";
+      showToast("Radio ID saved.");
+      await loadUsers();
+      setTimeout(() => $("#user-editor").classList.add("hidden"), 350);
+    } catch (error) {
+      $("#user-form-message").textContent = error.message;
+      showToast(error.message, true);
+    }
+  }
+
+  async function removeUser(button) {
+    if (!state.admin) return;
+    const payload = {
+      issi: button.dataset.issi, gssi: button.dataset.gssi,
+      mcc: button.dataset.mcc, mnc: button.dataset.mnc
+    };
+    if (!confirm("Padam ISSI " + payload.issi + " dari database dashboard?")) return;
+    try {
+      await api("/api/users", { method: "DELETE", body: JSON.stringify(payload) });
+      showToast("Radio ID deleted.");
+      await loadUsers();
+    } catch (error) { showToast(error.message, true); }
+  }
+
+  function updateCallFilters() {
+    const select = $("#call-group-filter");
+    const current = select.value;
+    select.innerHTML = '<option value="">All groups</option>' + state.groups.map(group =>
+      '<option value="' + escapeHtml(group.gssi) + '">' + escapeHtml(group.label || group.gssi) +
+      " (" + escapeHtml(group.gssi) + ")</option>"
+    ).join("");
+    select.value = current;
+  }
+
+  async function loadCalls() {
+    state.calls = await api("/api/calls?limit=500");
+    renderCalls();
+  }
+
+  function renderCalls() {
+    const group = $("#call-group-filter").value;
+    const type = $("#call-type-filter").value;
+    const filtered = state.calls.filter(call =>
+      (!group || call.gssi === group) && (!type || call.call_type === type)
+    );
+    $("#calls-body").innerHTML = filtered.map(call =>
+      '<tr><td>' + escapeHtml(call.started_at || "—") + '</td><td>' + escapeHtml(call.main_carrier ?? "—") +
+      '</td><td>' + escapeHtml(call.carrier ?? "—") + '</td><td>' + escapeHtml(call.timeslot ?? "—") +
+      '</td><td class="id-cell">' + escapeHtml(call.source_call_id ?? "—") + '</td><td>' +
+      (call.priority ? '<span class="badge">P' + escapeHtml(call.priority) + '</span>' : "—") +
+      '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td>' + escapeHtml(call.from_issi || "—") +
+      '</td><td>' + escapeHtml(call.to_issi || call.gssi || "—") + '</td><td>' + escapeHtml(call.mode || "—") +
+      '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>'
+    ).join("");
+    $("#calls-empty").classList.toggle("hidden", filtered.length > 0);
+  }
+
+  async function loadFrames() {
+    state.frames = await api("/api/frames?limit=500");
+    renderFrames();
+  }
+
+  function renderFrames() {
+    const onlyEncrypted = $("#frame-encrypted").checked;
+    const type = $("#frame-filter").value;
+    const filtered = state.frames.filter(frame =>
+      (!onlyEncrypted || frame.encrypted) && (!type || frame.frame_type === type)
+    );
+    const types = [...new Set(state.frames.map(frame => frame.frame_type).filter(Boolean))];
+    const select = $("#frame-filter");
+    const old = select.value;
+    select.innerHTML = '<option value="">All types</option>' + types.map(value =>
+      '<option value="' + escapeHtml(value) + '">' + escapeHtml(value) + '</option>'
+    ).join("");
+    select.value = old;
+    $("#frames-body").innerHTML = filtered.map(frame =>
+      '<tr><td>' + escapeHtml(frame.received_at || "—") + '</td><td>' + escapeHtml(frame.frame_number || "—") +
+      '</td><td>' + escapeHtml(frame.frame_type || "—") + '</td><td>' + escapeHtml(frame.description || "—") +
+      '</td><td>' + escapeHtml(frame.message || "—") + '</td><td>' +
+      (frame.encrypted ? '<span class="badge red">Yes</span>' : "No") + '</td><td>' +
+      escapeHtml(frame.status || "—") + '</td><td>' + escapeHtml(frame.data || "—") + '</td><td>' +
+      escapeHtml(frame.country || "—") + '</td></tr>'
+    ).join("");
+    $("#frames-empty").classList.toggle("hidden", filtered.length > 0);
+  }
+
+  async function loadLog() {
+    const name = $("#log-select").value;
+    const lines = Number($("#log-lines").value);
+    const result = await api("/api/logs/" + encodeURIComponent(name) + "?lines=" + lines);
+    $("#log-content").textContent = result.missing ? "Log not found:\n" + result.path : (result.content || "(empty log)");
+  }
+
+  async function loadStatistics() {
+    const [groups, users, recordings] = await Promise.all([
+      api("/api/groups"), api("/api/users"), api("/api/recordings?limit=1000")
+    ]);
+    $("#stat-groups").textContent = groups.length;
+    $("#stat-users").textContent = users.length;
+    $("#stat-rec").textContent = groups.filter(group => group.rec).length;
+    $("#stat-recordings").textContent = recordings.length;
+    $("#group-count").textContent = groups.length;
+    $("#user-count").textContent = users.length;
+    $("#rec-count").textContent = groups.filter(group => group.rec).length;
+  }
+
+  async function loadRecordings() {
+    state.recordings = await api("/api/recordings?limit=500");
+    $("#recordings-body").innerHTML = state.recordings.map(recording =>
+      '<tr><td>' + escapeHtml(recording.started_at || "—") + '</td><td class="id-cell">' +
+      escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || "—") +
+      '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
+      escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + escapeHtml(recording.file_path || "—") +
+      '</td><td>—</td></tr>'
+    ).join("");
+    $("#recordings-empty").classList.toggle("hidden", state.recordings.length > 0);
+  }
+
+  async function loadTab(tab) {
+    switch (tab) {
+      case "overview": await loadOverview(); break;
+      case "groups": await loadGroups(); break;
+      case "users": await loadUsers(); break;
+      case "calls": await loadGroups(); await loadCalls(); break;
+      case "frames": await loadFrames(); break;
+      case "logs": await loadLog(); break;
+      case "statistics": await loadStatistics(); break;
+      case "recordings": await loadRecordings(); break;
+    }
+  }
+
+  async function importSelectedFiles() {
+    if (!state.admin) return;
+    const readFile = async selector => {
+      const file = $(selector).files[0];
+      return file ? await file.text() : null;
+    };
+    try {
+      const payload = {
+        gssi_text: await readFile("#import-gssi"),
+        ssi_text: await readFile("#import-ssi"),
+        rec_gssi_text: await readFile("#import-rec")
+      };
+      if (!payload.gssi_text && !payload.ssi_text && !payload.rec_gssi_text) {
+        throw new Error("Pilih sekurang-kurangnya satu fail TTT.");
+      }
+      const result = await api("/api/ttt/import", { method: "POST", body: JSON.stringify(payload) });
+      $("#import-message").textContent = "Imported: " + result.groups + " groups, " + result.users +
+        " users, " + result.recording_groups + " REC groups.";
+      showToast("TTT import completed.");
+      await loadGroups();
+      await loadUsers();
+    } catch (error) {
+      $("#import-message").textContent = error.message;
+      showToast(error.message, true);
+    }
+  }
+
+  function downloadText(filename, content) {
+    const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function exportTtt() {
+    if (!state.admin) return;
+    try {
+      const result = await api("/api/ttt/export");
+      for (const [filename, content] of Object.entries(result)) downloadText(filename, content);
+      showToast("TTT export files prepared.");
+    } catch (error) { showToast(error.message, true); }
+  }
+
+  function wireEvents() {
+    $("#login-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      $("#login-error").textContent = "";
+      try {
+        await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("#login-password").value }) });
+        $("#login-password").value = "";
+        const session = await api("/api/session");
+        showApp(session);
+        await loadOverview();
+      } catch (error) { $("#login-error").textContent = error.message; }
+    });
+
+    $("#logout-button").addEventListener("click", async () => {
+      try { await api("/api/logout", { method: "POST" }); } catch (_) {}
+      showLogin();
+    });
+
+    $("#tabbar").addEventListener("click", event => {
+      const button = event.target.closest("[data-tab]");
+      if (button) openTab(button.dataset.tab);
+    });
+
+    $("#refresh-overview").addEventListener("click", () => loadOverview().catch(error => showToast(error.message, true)));
+    $("#add-group-button").addEventListener("click", () => openGroupEditor());
+    $("#close-group-editor").addEventListener("click", () => $("#group-editor").classList.add("hidden"));
+    $("#group-form").addEventListener("submit", saveGroup);
+    $("#group-search").addEventListener("input", renderGroups);
+    $("#groups-body").addEventListener("click", event => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+      const group = state.groups.find(item => item.gssi === button.dataset.gssi && item.mcc === button.dataset.mcc && item.mnc === button.dataset.mnc);
+      if (button.dataset.action === "edit-group") openGroupEditor(group);
+      if (button.dataset.action === "delete-group") removeGroup(button);
+    });
+    $("#groups-body").addEventListener("change", event => {
+      if (event.target.matches("[data-action=rec]")) setRec(event.target.dataset.gssi, event.target.checked);
+    });
+
+    $("#add-user-button").addEventListener("click", () => openUserEditor());
+    $("#close-user-editor").addEventListener("click", () => $("#user-editor").classList.add("hidden"));
+    $("#user-form").addEventListener("submit", saveUser);
+    $("#user-search").addEventListener("input", renderUsers);
+    $("#users-body").addEventListener("click", event => {
+      const button = event.target.closest("[data-action]");
+      if (!button) return;
+      const user = state.users.find(item => item.issi === button.dataset.issi && item.gssi === button.dataset.gssi && item.mcc === button.dataset.mcc && item.mnc === button.dataset.mnc);
+      if (button.dataset.action === "edit-user") openUserEditor(user);
+      if (button.dataset.action === "delete-user") removeUser(button);
+    });
+
+    $("#call-group-filter").addEventListener("change", renderCalls);
+    $("#call-type-filter").addEventListener("change", renderCalls);
+    $("#refresh-calls").addEventListener("click", () => loadCalls().catch(error => showToast(error.message, true)));
+    $("#refresh-frames").addEventListener("click", () => loadFrames().catch(error => showToast(error.message, true)));
+    $("#frame-filter").addEventListener("change", renderFrames);
+    $("#frame-encrypted").addEventListener("change", renderFrames);
+    $("#refresh-log").addEventListener("click", () => loadLog().catch(error => showToast(error.message, true)));
+    $("#log-select").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
+    $("#log-lines").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
+    $("#refresh-stats").addEventListener("click", () => loadStatistics().catch(error => showToast(error.message, true)));
+    $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
+
+    $("#import-ttt-button").addEventListener("click", () => {
+      $("#ttt-import-panel").classList.remove("hidden");
+      $("#ttt-import-panel").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    $("#close-import-panel").addEventListener("click", () => $("#ttt-import-panel").classList.add("hidden"));
+    $("#run-import").addEventListener("click", importSelectedFiles);
+    $("#export-ttt-button").addEventListener("click", exportTtt);
+    $("#purge-logs").addEventListener("click", () => showToast("Log retention backend belum dipasang.", true));
+  }
+
+  async function start() {
+    wireEvents();
+    currentClock();
+    setInterval(currentClock, 1000);
+    try {
+      const session = await api("/api/session");
+      if (session.authenticated) {
+        showApp(session);
+        await loadOverview();
+      } else showLogin();
+    } catch (error) {
+      showLogin();
+      $("#login-error").textContent = error.message;
+      setConnection(false, "Backend unavailable");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", start);
+})();
