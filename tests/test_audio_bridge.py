@@ -168,14 +168,8 @@ class AudioBridgeTests(unittest.TestCase):
             root = Path(tmp)
             fake_ffmpeg = root / "ffmpeg"
             fake_ffmpeg.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import sys\\n"
-                "while True:\\n"
-                "    block = sys.stdin.buffer.read(640)\\n"
-                "    if not block:\\n"
-                "        break\\n"
-                "    sys.stdout.buffer.write(block)\\n"
-                "    sys.stdout.buffer.flush()\\n",
+                "#!/bin/sh\n"
+                "exec cat\n",
                 encoding="utf-8",
             )
             fake_ffmpeg.chmod(0o755)
@@ -201,7 +195,7 @@ class AudioBridgeTests(unittest.TestCase):
                     all_sent.extend(chunk)
                     if chunk and not any(chunk):
                         silence_sent.set()
-                    if b"\\x11" in chunk:
+                    if b"\x11" in chunk:
                         real_audio_sent.set()
 
                 def close(self):
