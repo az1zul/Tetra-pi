@@ -35,6 +35,31 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(result, 0)
             self.assertEqual(output.read_text(), "tetra-pi-pipe-ok")
 
+
+    def test_pipeline_stderr_is_appended_to_configured_log_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "receiver.log"
+            command = (
+                sys.executable,
+                "-c",
+                "import sys; print('receiver-error-line', file=sys.stderr)",
+            )
+            pipeline = PipelineConfig(
+                name="test-stderr-log",
+                enabled=True,
+                commands=(command,),
+                restart="never",
+                stderr_log_file=str(log_file),
+            )
+            app = AppConfig(
+                path=Path("test.toml"),
+                service=ServiceConfig(shutdown_timeout_seconds=2),
+                pipelines=(pipeline,),
+            )
+            worker = PipelineWorker(pipeline, app, threading.Event())
+            self.assertEqual(worker._run_once(), 0)
+            self.assertIn("receiver-error-line", log_file.read_text(encoding="utf-8"))
+
     def test_nonzero_exit_is_reported(self):
         pipeline = PipelineConfig(
             name="test-fail",
