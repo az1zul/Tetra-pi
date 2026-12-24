@@ -92,11 +92,11 @@
               <span class="live-indicator"><i></i> LIVE</span>
             </div>
             <div class="waterfall-placeholder">
-              <div class="waterfall-grid"></div>
-              <div class="waterfall-center">
-                <span class="spectrum-icon">〰</span>
-                <strong>Waterfall feed belum disambungkan</strong>
-                <span>Data akan diproxy melalui dashboard daripada tetra-rtlsdr localhost:8765.</span>
+              <canvas id="waterfall-canvas" width="1024" height="260" aria-label="Live TETRA RF spectrum waterfall"></canvas>
+              <div class="waterfall-overlay">
+                <span id="waterfall-state" class="waterfall-state">CONNECTING</span>
+                <span id="waterfall-center">428.118750 MHz</span>
+                <span id="waterfall-rssi">RSSI -- dB</span>
               </div>
             </div>
           </article>
