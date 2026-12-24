@@ -437,8 +437,17 @@ class IcecastSink:
 
     def _feed_encoder(self) -> None:
         assert self.process and self.process.stdin
+        # Keep the Icecast source alive even before the first decoded call.
+        # At 8 kHz this is 160 samples (20 ms) per channel; S16_LE uses
+        # two bytes per sample. Silence is injected only into the Icecast
+        # encoder queue and never reaches the local ALSA output.
+        frame_samples = max(1, self.audio.sample_rate // 50)
+        silence_frame = bytes(frame_samples * self.audio.channels * 2)
         while True:
-            item = self.fanout.queue.get()
+            try:
+                item = self.fanout.queue.get(timeout=0.02)
+            except queue.Empty:
+                item = silence_frame
             if item is _STOP:
                 break
             try:
