@@ -20,6 +20,23 @@ class TeliveEventParserTests(unittest.TestCase):
         self.assertEqual(event.fields["SSI"], "90611")
         self.assertEqual(event.fields["SSI2"], "1311002")
 
+    def test_encryption_flag_accepts_decimal_hex_and_clear_tokens(self):
+        cases = [
+            ("ENCR:0", False),
+            ("ENCR:0x0", False),
+            ("ENCR:1", True),
+            ("ENCR:0x1", True),
+            ("ENCR:CLEAR", False),
+            ("ENCR:Crypt", True),
+        ]
+        for field, expected in cases:
+            with self.subTest(field=field):
+                event = parse_telive_log_line(
+                    "20261224 19:42:11 FUNC: DTXGRANTDEC " + field + " CID:123"
+                )
+                self.assertIsNotNone(event)
+                self.assertEqual(event.encrypted, expected)
+
     def test_encrypted_flag_and_malformed_lines(self):
         event = parse_telive_log_line(
             "20261224 19:42:11 FUNC: DTXGRANTDEC IDT:6 SSI:90611 ENCR:1 CID:123"
