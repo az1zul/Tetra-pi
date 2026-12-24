@@ -52,7 +52,11 @@ class TeliveLogCollectorTests(unittest.TestCase):
                     "SELECT COUNT(*) FROM decoded_frames"
                 ).fetchone()[0]
                 call = connection.execute(
-                    "SELECT source_call_id, call_type, state, encrypted, started_at, ended_at FROM calls"
+                    """
+                    SELECT source_call_id, call_type, state, encrypted, started_at, ended_at,
+                           raw_ssi_1, raw_ssi_2, usage_id, address_type, receiver_id
+                    FROM calls
+                    """
                 ).fetchone()
                 country = connection.execute(
                     "SELECT country FROM decoded_frames WHERE frame_type='DSETUPDEC'"
@@ -65,6 +69,11 @@ class TeliveLogCollectorTests(unittest.TestCase):
             self.assertEqual(call[3], 0)
             self.assertEqual(call[4], "2026-12-24T19:42:10")
             self.assertEqual(call[5], "2026-12-24T19:42:19")
+            self.assertEqual(call[6], "90611")
+            self.assertEqual(call[7], "1311002")
+            self.assertEqual(call[8], "2")
+            self.assertEqual(call[9], "6")
+            self.assertEqual(call[10], "1")
             self.assertEqual(country, "Malaysia")
 
     def test_incomplete_final_line_is_not_consumed_until_newline(self):
