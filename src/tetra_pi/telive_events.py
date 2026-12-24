@@ -56,8 +56,14 @@ class TeliveEvent:
 
     @property
     def encrypted(self) -> bool:
-        value = self.fields.get("ENCR", "0").casefold()
-        return value not in {"0", "false", "clear", "none", "unknown"}
+        value = self.fields.get("ENCR", "0").strip().casefold()
+        if value in {"", "0", "false", "no", "clear", "none", "unknown"}:
+            return False
+        try:
+            numeric = int(value, 16) if value.startswith("0x") else int(value, 10)
+        except ValueError:
+            return value in {"true", "yes", "crypt", "encrypted"}
+        return numeric != 0
 
 
 def parse_telive_log_line(line: str) -> TeliveEvent | None:
