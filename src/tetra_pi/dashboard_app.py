@@ -16,6 +16,8 @@ import secrets
 import sqlite3
 import subprocess
 import time
+import urllib.error
+import urllib.request
 
 from typing import Any
 
@@ -23,7 +25,7 @@ from .telive_events import TeliveLogCollector
 from .receiver_events import ReceiverLogCollector, get_receiver_status
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .log_retention import RETENTION_CHOICES, list_archived_logs, purge_archived_logs
@@ -270,6 +272,40 @@ def login(payload: LoginInput, request: Request, response: Response) -> dict[str
 def logout(response: Response) -> dict[str, bool]:
     response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="strict")
     return {"authenticated": False}
+
+
+def _waterfall_sse_stream():
+    """Proxy only SSE data frames from the loopback-only RTL waterfall."""
+    url = "http://127.0.0.1:8765/spectrum"
+    while True:
+        try:
+            request = urllib.request.Request(
+                url,
+                headers={"Accept": "text/event-stream", "Cache-Control": "no-cache"},
+                method="GET",
+            )
+            with urllib.request.urlopen(request, timeout=20) as upstream:
+                for line in upstream:
+                    if line.startswith(b"data:"):
+                        yield line.rstrip(b"\r\n") + b"\n"
+                    elif not line.strip():
+                        yield b"\n"
+        except (urllib.error.URLError, TimeoutError, OSError):
+            yield b": waterfall source unavailable\n\n"
+            time.sleep(2)
+
+
+@app.get("/api/waterfall/stream")
+def waterfall_stream(request: Request) -> StreamingResponse:
+    _require_login(request)
+    return StreamingResponse(
+        _waterfall_sse_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.get("/api/overview")
