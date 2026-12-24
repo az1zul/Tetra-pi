@@ -150,12 +150,12 @@
             <div><h2>Calls</h2><p class="muted small">Active and historical call events</p></div>
             <div class="toolbar-controls">
               <select id="call-group-filter"><option value="">All groups</option></select>
-              <select id="call-type-filter"><option value="">All types</option><option value="group">Group</option><option value="private">Private</option></select>
+              <select id="call-type-filter"><option value="">All types</option><option value="signalling">Signalling</option><option value="group">Group</option><option value="private">Private</option></select>
               <button class="quiet-button" id="refresh-calls">Refresh</button>
             </div>
           </div>
           <div class="table-wrap">
-            <table><thead><tr><th>Time</th><th>MCarrier</th><th>Carrier</th><th>Slot</th><th>Call ID</th><th>Priority</th><th>Type</th><th>From</th><th>To</th><th>Mode</th><th>State</th></tr></thead>
+            <table><thead><tr><th>Time</th><th>MCarrier</th><th>Carrier</th><th>Slot</th><th>Call ID</th><th>Priority</th><th>Type</th><th>SSI 1</th><th>SSI 2</th><th>Usage</th><th>IDT</th><th>RX</th><th>State</th></tr></thead>
             <tbody id="calls-body"></tbody></table>
           </div>
           <div id="calls-empty" class="empty-state">Call event feed belum disambungkan kepada signalling Telive. Rekod akan muncul selepas event parser dipasang.</div>
