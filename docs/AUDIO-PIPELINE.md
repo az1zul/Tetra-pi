@@ -12,6 +12,8 @@ Telive passes ACELP frames to a program named `tplay` through stdin. Tetra-pi in
 
 The bridge does not put Icecast credentials in command-line arguments. The source password is read from an environment variable loaded by systemd from `/etc/tetra-pi/icecast.env`.
 
+When Icecast is enabled, its encoder input worker writes a 20 ms frame of digital silence whenever the Icecast PCM queue is empty. This starts the FFmpeg encoder and opens the Icecast source mount as the Tetra-pi service starts, even before the first decoded call. Silence is injected only into the Icecast sink; it is not sent to the local ALSA speaker. Real decoded PCM is forwarded through the same queue as soon as it arrives. On service shutdown, the keep-alive loop stops and the encoder is closed cleanly.
+
 ## Single and stereo2 playback modes
 
 The default `single` mode preserves upstream Telive's original selection behaviour: Telive selects one active usage identifier and sends its ACELP frames to one decoder pair.
