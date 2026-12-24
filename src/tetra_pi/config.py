@@ -27,6 +27,7 @@ class PipelineConfig:
     ready_udp_port: int | None = None
     ready_timeout_seconds: float = 20.0
     requires: tuple[str, ...] = ()
+    stderr_log_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,10 @@ def load_config(path: str | Path) -> AppConfig:
             item.get("ready_timeout_seconds", 20),
             f"{label}.ready_timeout_seconds", minimum=1, maximum=300,
         )
+        stderr_log_file = item.get("stderr_log_file")
+        if stderr_log_file is not None and (not isinstance(stderr_log_file, str) or not stderr_log_file):
+            raise ConfigError(f"{label}.stderr_log_file mesti string path atau tidak ditetapkan.")
+
         requires_raw = item.get("requires", [])
         if not isinstance(requires_raw, list) or not all(
             isinstance(required, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}", required)
@@ -170,7 +175,7 @@ def load_config(path: str | Path) -> AppConfig:
             name=name, enabled=enabled, commands=tuple(commands), restart=restart,
             restart_delay_seconds=delay, cwd=cwd, env=dict(env_raw),
             ready_udp_port=ready_port, ready_timeout_seconds=ready_timeout,
-            requires=tuple(requires_raw),
+            requires=tuple(requires_raw), stderr_log_file=stderr_log_file,
         ))
 
     return AppConfig(path=config_path, service=service, pipelines=tuple(pipelines))
@@ -216,6 +221,15 @@ def validate_config(config: AppConfig) -> list[str]:
             continue
 
         child_env = base_env | pipeline.env
+        if pipeline.stderr_log_file:
+            try:
+                stderr_path = expand_value(pipeline.stderr_log_file, child_env)
+                if _PLACEHOLDER_PATTERN.search(stderr_path):
+                    errors.append(
+                        f"Pipeline '{pipeline.name}': ganti placeholder dalam stderr_log_file."
+                    )
+            except ConfigError as exc:
+                errors.append(f"Pipeline '{pipeline.name}': {exc}")
         if pipeline.cwd:
             try:
                 cwd = Path(expand_value(pipeline.cwd, child_env))
