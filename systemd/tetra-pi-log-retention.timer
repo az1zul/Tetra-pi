@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Tetra-pi archived log retention
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15m
+Unit=tetra-pi-log-retention.service
+
+[Install]
+WantedBy=timers.target
