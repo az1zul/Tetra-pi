@@ -22,6 +22,7 @@ name = "rtl-single-channel"
 enabled = false
 restart = "on-failure"
 requires = ["telive"]
+stderr_log_file = "/var/lib/tetra-pi/receiver.log"
 commands = [
   ["tetra-rtlsdr", "-d", "0", "-p", "32", "-f", "<SET_AUTHORIZED_FREQUENCY_HZ>", "-g", "0"],
   ["tetra-rx", "-r", "-s", "/dev/stdin"]
