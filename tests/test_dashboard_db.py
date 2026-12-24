@@ -92,6 +92,26 @@ class DashboardDatabaseTests(unittest.TestCase):
         self.assertEqual(rows[0]["priority"], 5)
         self.assertEqual(rows[0]["lockout_skip"], 1)
 
+
+    def test_deleting_last_group_clears_orphan_recording_selection(self):
+        upsert_group(
+            self.database, gssi="90611", mcc="502", mnc="321", label="ATC"
+        )
+        set_group_recording(self.database, gssi="90611", enabled=True)
+        delete_group(self.database, gssi="90611", mcc="502", mnc="321")
+        self.assertEqual(list_recording_gssis(self.database), [])
+
+    def test_deleting_one_network_record_keeps_recording_selection_if_gssi_remains(self):
+        upsert_group(
+            self.database, gssi="90611", mcc="502", mnc="321", label="ATC"
+        )
+        upsert_group(
+            self.database, gssi="90611", mcc="502", mnc="322", label="ATC spare"
+        )
+        set_group_recording(self.database, gssi="90611", enabled=True)
+        delete_group(self.database, gssi="90611", mcc="502", mnc="321")
+        self.assertEqual(list_recording_gssis(self.database), ["90611"])
+
     def test_user_and_group_crud(self):
         upsert_group(
             self.database, gssi="90611", mcc="502", mnc="321",
