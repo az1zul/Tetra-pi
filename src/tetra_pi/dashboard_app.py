@@ -1,0 +1,406 @@
+"""Optional FastAPI dashboard for Tetra-pi.
+
+Install the dashboard extra and run with:
+    uvicorn tetra_pi.dashboard_app:app --host 0.0.0.0 --port 8766
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+import subprocess
+import time
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from .dashboard_db import (
+    delete_group,
+    delete_radio_user,
+    export_ttt_records,
+    import_ttt_records,
+    initialize_database,
+    list_groups,
+    list_mcc_names,
+    list_radio_users,
+    list_recording_gssis,
+    set_group_recording,
+    upsert_group,
+    upsert_radio_user,
+)
+
+APP_DIR = Path(__file__).resolve().parent
+STATIC_DIR = APP_DIR / "dashboard_static"
+DATA_DIR = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
+DB_PATH = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(DATA_DIR / "dashboard.sqlite3")))
+COOKIE_NAME = "tetra_pi_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
+
+_LOG_FILES = {
+    "receiver": DATA_DIR / "receiver.log",
+    "telive": DATA_DIR / "telive.log",
+    "telive-console": DATA_DIR / "telive-console.log",
+    "audio": DATA_DIR / "audio.log",
+    "dashboard": DATA_DIR / "dashboard.log",
+}
+
+app = FastAPI(title="Tetra-pi Dashboard", version="0.1.0")
+
+
+class LoginInput(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class GroupInput(BaseModel):
+    gssi: str = Field(pattern=r"^[0-9]{1,12}$")
+    mcc: str = Field(pattern=r"^[0-9]{1,3}$")
+    mnc: str = Field(pattern=r"^[0-9]{1,3}$")
+    label: str = Field(default="", max_length=30)
+    priority: int = Field(default=0, ge=0, le=9)
+    lockout_skip: bool = False
+
+
+class GroupDelete(BaseModel):
+    gssi: str = Field(pattern=r"^[0-9]{1,12}$")
+    mcc: str = Field(pattern=r"^[0-9]{1,3}$")
+    mnc: str = Field(pattern=r"^[0-9]{1,3}$")
+
+
+class RecordingSelection(BaseModel):
+    enabled: bool
+
+
+class UserInput(BaseModel):
+    issi: str = Field(pattern=r"^[0-9]{1,12}$")
+    gssi: str = Field(pattern=r"^[0-9]{1,12}$")
+    mcc: str = Field(pattern=r"^[0-9]{1,3}$")
+    mnc: str = Field(pattern=r"^[0-9]{1,3}$")
+    label: str = Field(default="", max_length=30)
+    last_seen: str = Field(default="", max_length=64)
+
+
+class UserDelete(BaseModel):
+    issi: str = Field(pattern=r"^[0-9]{1,12}$")
+    gssi: str = Field(pattern=r"^[0-9]{1,12}$")
+    mcc: str = Field(pattern=r"^[0-9]{1,3}$")
+    mnc: str = Field(pattern=r"^[0-9]{1,3}$")
+
+
+class TTTImportInput(BaseModel):
+    gssi_text: str | None = None
+    ssi_text: str | None = None
+    rec_gssi_text: str | None = None
+
+
+def _secret(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        raise HTTPException(
+            status_code=503,
+            detail=f"{name} belum ditetapkan dalam /etc/tetra-pi/dashboard.env.",
+        )
+    return value
+
+
+def _new_session_token() -> str:
+    secret = _secret("TETRA_PI_DASHBOARD_SECRET").encode("utf-8")
+    expiry = str(int(time.time()) + SESSION_TTL_SECONDS)
+    nonce = secrets.token_urlsafe(18)
+    payload = f"{expiry}.{nonce}"
+    signature = hmac.new(secret, payload.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{payload}.{signature}"
+
+
+def _valid_session(token: str | None) -> bool:
+    if not token:
+        return False
+    try:
+        expiry_text, nonce, supplied_signature = token.split(".", 2)
+        expiry = int(expiry_text)
+        if expiry <= int(time.time()) or expiry > int(time.time()) + SESSION_TTL_SECONDS + 60:
+            return False
+        secret = _secret("TETRA_PI_DASHBOARD_SECRET").encode("utf-8")
+        payload = f"{expiry_text}.{nonce}"
+        expected = hmac.new(secret, payload.encode("ascii"), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, supplied_signature)
+    except (ValueError, HTTPException):
+        return False
+
+
+def _client_is_lan(request: Request) -> bool:
+    """Treat direct private-LAN clients as administrators.
+
+    Cloudflare Tunnel should connect to the origin through 127.0.0.1. That
+    loopback-origin path is deliberately read-only; it still requires the
+    dashboard login in addition to Cloudflare Access.
+    """
+    if request.client is None:
+        return False
+    try:
+        address = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return False
+    return address.is_private and not address.is_loopback
+
+
+def _require_login(request: Request) -> None:
+    if not _valid_session(request.cookies.get(COOKIE_NAME)):
+        raise HTTPException(status_code=401, detail="Sesi tidak sah atau telah tamat.")
+
+
+def _require_lan_admin(request: Request) -> None:
+    _require_login(request)
+    if not _client_is_lan(request):
+        raise HTTPException(
+            status_code=403,
+            detail="Akses luar ditetapkan read-only. Gunakan LAN untuk membuat perubahan.",
+        )
+
+
+def _initialize() -> None:
+    mcc_path = APP_DIR.parents[1] / "data" / "ttt" / "TETRA_mcc.txt"
+    mcc_text = mcc_path.read_text(encoding="utf-8") if mcc_path.is_file() else None
+    initialize_database(DB_PATH, mcc_text=mcc_text)
+
+
+_initialize()
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> FileResponse:
+    page = STATIC_DIR / "index.html"
+    if not page.is_file():
+        raise HTTPException(status_code=503, detail="Fail dashboard belum dipasang.")
+    return FileResponse(page)
+
+
+@app.get("/assets/{asset_name}")
+def static_asset(asset_name: str) -> FileResponse:
+    if asset_name not in {"app.css", "app.js"}:
+        raise HTTPException(status_code=404, detail="Asset tidak dijumpai.")
+    path = STATIC_DIR / asset_name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Asset tidak dijumpai.")
+    return FileResponse(path)
+
+
+@app.get("/api/session")
+def session_info(request: Request) -> dict[str, Any]:
+    authenticated = _valid_session(request.cookies.get(COOKIE_NAME))
+    return {
+        "authenticated": authenticated,
+        "admin": authenticated and _client_is_lan(request),
+        "remote_read_only": authenticated and not _client_is_lan(request),
+    }
+
+
+@app.post("/api/login")
+def login(payload: LoginInput, response: Response) -> dict[str, bool]:
+    expected = _secret("TETRA_PI_DASHBOARD_PASSWORD")
+    if not secrets.compare_digest(payload.password, expected):
+        raise HTTPException(status_code=401, detail="Kata laluan tidak tepat.")
+    response.set_cookie(
+        COOKIE_NAME,
+        _new_session_token(),
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=os.environ.get("TETRA_PI_DASHBOARD_COOKIE_SECURE", "0") == "1",
+        samesite="strict",
+        path="/",
+    )
+    return {"authenticated": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="strict")
+    return {"authenticated": False}
+
+
+@app.get("/api/overview")
+def overview(request: Request) -> dict[str, Any]:
+    _require_login(request)
+    statuses: dict[str, str] = {}
+    for service in ("tetra-pi.service", "icecast25.service"):
+        try:
+            result = subprocess.run(
+                ["systemctl", "is-active", service],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            statuses[service] = result.stdout.strip() or "unknown"
+        except (OSError, subprocess.TimeoutExpired):
+            statuses[service] = "unknown"
+    return {
+        "services": statuses,
+        "groups": len(list_groups(DB_PATH)),
+        "users": len(list_radio_users(DB_PATH)),
+        "recording_groups": len(list_recording_gssis(DB_PATH)),
+        "mcc_entries": len(list_mcc_names(DB_PATH)),
+        "database": str(DB_PATH),
+    }
+
+
+@app.get("/api/groups")
+def groups(request: Request) -> list[dict[str, Any]]:
+    _require_login(request)
+    return list_groups(DB_PATH)
+
+
+@app.post("/api/groups")
+def save_group(payload: GroupInput, request: Request) -> dict[str, bool]:
+    _require_lan_admin(request)
+    if ";" in payload.label or "|" in payload.label:
+        raise HTTPException(status_code=422, detail="Label tidak boleh mengandungi ';' atau '|'.")
+    upsert_group(
+        DB_PATH,
+        gssi=payload.gssi,
+        mcc=payload.mcc,
+        mnc=payload.mnc,
+        label=payload.label,
+        priority=payload.priority,
+        lockout_skip=payload.lockout_skip,
+    )
+    return {"saved": True}
+
+
+@app.delete("/api/groups")
+def remove_group(payload: GroupDelete, request: Request) -> dict[str, bool]:
+    _require_lan_admin(request)
+    delete_group(DB_PATH, gssi=payload.gssi, mcc=payload.mcc, mnc=payload.mnc)
+    return {"deleted": True}
+
+
+@app.post("/api/groups/{gssi}/record")
+def toggle_recording(
+    gssi: str, payload: RecordingSelection, request: Request
+) -> dict[str, bool]:
+    _require_lan_admin(request)
+    if not gssi.isdigit():
+        raise HTTPException(status_code=422, detail="GSSI mesti nombor.")
+    set_group_recording(DB_PATH, gssi=gssi, enabled=payload.enabled)
+    return {"gssi": gssi, "rec": payload.enabled}
+
+
+@app.get("/api/users")
+def users(request: Request) -> list[dict[str, Any]]:
+    _require_login(request)
+    return list_radio_users(DB_PATH)
+
+
+@app.post("/api/users")
+def save_user(payload: UserInput, request: Request) -> dict[str, bool]:
+    _require_lan_admin(request)
+    if ";" in payload.label or "|" in payload.label:
+        raise HTTPException(status_code=422, detail="Label tidak boleh mengandungi ';' atau '|'.")
+    upsert_radio_user(
+        DB_PATH,
+        issi=payload.issi,
+        gssi=payload.gssi,
+        mcc=payload.mcc,
+        mnc=payload.mnc,
+        label=payload.label,
+        last_seen=payload.last_seen,
+    )
+    return {"saved": True}
+
+
+@app.delete("/api/users")
+def remove_user(payload: UserDelete, request: Request) -> dict[str, bool]:
+    _require_lan_admin(request)
+    delete_radio_user(
+        DB_PATH,
+        issi=payload.issi,
+        gssi=payload.gssi,
+        mcc=payload.mcc,
+        mnc=payload.mnc,
+    )
+    return {"deleted": True}
+
+
+@app.get("/api/mcc")
+def mcc_names(request: Request) -> list[dict[str, str]]:
+    _require_login(request)
+    return list_mcc_names(DB_PATH)
+
+
+@app.post("/api/ttt/import")
+def import_ttt(payload: TTTImportInput, request: Request) -> dict[str, int]:
+    _require_lan_admin(request)
+    try:
+        return import_ttt_records(
+            DB_PATH,
+            gssi_text=payload.gssi_text,
+            ssi_text=payload.ssi_text,
+            rec_gssi_text=payload.rec_gssi_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/ttt/export")
+def export_ttt(request: Request) -> JSONResponse:
+    _require_lan_admin(request)
+    return JSONResponse(export_ttt_records(DB_PATH))
+
+
+@app.get("/api/calls")
+def calls(request: Request, limit: int = 200) -> list[dict[str, Any]]:
+    _require_login(request)
+    limit = min(max(limit, 1), 1000)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT * FROM calls ORDER BY started_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/frames")
+def frames(request: Request, limit: int = 300) -> list[dict[str, Any]]:
+    _require_login(request)
+    limit = min(max(limit, 1), 1500)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT * FROM decoded_frames ORDER BY received_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/recordings")
+def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
+    _require_login(request)
+    limit = min(max(limit, 1), 1000)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT * FROM recordings ORDER BY started_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/logs/{log_name}")
+def read_log(log_name: str, request: Request, lines: int = 200) -> dict[str, Any]:
+    _require_login(request)
+    path = _LOG_FILES.get(log_name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Nama log tidak dikenali.")
+    lines = min(max(lines, 1), 1000)
+    if not path.is_file():
+        return {"name": log_name, "path": str(path), "content": "", "missing": True}
+    try:
+        content = path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Tidak dapat membaca log: {exc}") from exc
+    return {"name": log_name, "path": str(path), "content": "\n".join(content), "missing": False}
