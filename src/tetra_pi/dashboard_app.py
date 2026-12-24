@@ -261,8 +261,30 @@ def overview(request: Request) -> dict[str, Any]:
             statuses[service] = result.stdout.strip() or "unknown"
         except (OSError, subprocess.TimeoutExpired):
             statuses[service] = "unknown"
+    process_checks = {
+        "tetra-rtlsdr": ["pgrep", "-x", "tetra-rtlsdr"],
+        "tetra-rx": ["pgrep", "-x", "tetra-rx"],
+        "Telive session": ["pgrep", "-f", "/opt/tetra-pi/upstream/telive-2/rxx"],
+        "Audio bridge": ["pgrep", "-f", "tetra_pi.audio_bridge"],
+        "cdecoder": ["pgrep", "-x", "cdecoder"],
+        "sdecoder": ["pgrep", "-x", "sdecoder"],
+        "FFmpeg": ["pgrep", "-x", "ffmpeg"],
+    }
+    processes: dict[str, str] = {}
+    for label, command in process_checks.items():
+        try:
+            result = subprocess.run(
+                command, check=False, capture_output=True, text=True, timeout=2,
+            )
+            processes[label] = "active" if result.returncode == 0 else (
+                "inactive" if result.returncode == 1 else "unknown"
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            processes[label] = "unknown"
+
     return {
         "services": statuses,
+        "processes": processes,
         "groups": len(list_groups(DB_PATH)),
         "users": len(list_radio_users(DB_PATH)),
         "recording_groups": len(list_recording_gssis(DB_PATH)),
