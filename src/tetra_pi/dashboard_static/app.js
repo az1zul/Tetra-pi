@@ -6,6 +6,7 @@
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
+    waterfallSource: null, waterfallMinDb: -100, waterfallMaxDb: -25,
     editingUser: null, activeTab: "overview", toastTimer: null
   };
 
@@ -76,6 +77,89 @@
     node.innerHTML = '<i style="background:' + (ok ? "#49d39b" : "#ff697d") + '"></i> ' + escapeHtml(label || (ok ? "Connected" : "Disconnected"));
   }
 
+  function waterfallColor(value) {
+    const stops = [
+      [0.00, [8, 13, 30]],
+      [0.28, [28, 55, 112]],
+      [0.52, [25, 132, 151]],
+      [0.76, [91, 184, 128]],
+      [1.00, [245, 220, 114]]
+    ];
+    const v = Math.max(0, Math.min(1, value));
+    let left = stops[0], right = stops[stops.length - 1];
+    for (let index = 1; index < stops.length; index += 1) {
+      if (v <= stops[index][0]) {
+        left = stops[index - 1];
+        right = stops[index];
+        break;
+      }
+    }
+    const span = right[0] - left[0] || 1;
+    const amount = (v - left[0]) / span;
+    return left[1].map((component, index) =>
+      Math.round(component + (right[1][index] - component) * amount)
+    );
+  }
+
+  function drawWaterfallRow(psd) {
+    const canvas = $("#waterfall-canvas");
+    if (!canvas || !Array.isArray(psd) || psd.length < 8) return;
+    const context = canvas.getContext("2d");
+    const width = canvas.width;
+    const height = canvas.height;
+    context.drawImage(canvas, 0, 0, width, height - 1, 0, 1, width, height - 1);
+    const row = context.createImageData(width, 1);
+    const values = row.data;
+    const low = state.waterfallMinDb;
+    const high = state.waterfallMaxDb;
+    for (let x = 0; x < width; x += 1) {
+      const sourceIndex = Math.min(psd.length - 1, Math.floor(x * psd.length / width));
+      const power = Number(psd[sourceIndex]);
+      const normalized = Number.isFinite(power) ? (power - low) / (high - low) : 0;
+      const [red, green, blue] = waterfallColor(normalized);
+      const offset = x * 4;
+      values[offset] = red;
+      values[offset + 1] = green;
+      values[offset + 2] = blue;
+      values[offset + 3] = 255;
+    }
+    context.putImageData(row, 0, 0);
+  }
+
+  function startWaterfall() {
+    if (state.waterfallSource || !$("#waterfall-canvas") || !("EventSource" in window)) return;
+    const stateLabel = $("#waterfall-state");
+    stateLabel.textContent = "CONNECTING";
+    stateLabel.className = "waterfall-state";
+    const source = new EventSource("/api/waterfall/stream");
+    state.waterfallSource = source;
+    source.onopen = () => {
+      stateLabel.textContent = "LIVE";
+      stateLabel.className = "waterfall-state connected";
+    };
+    source.onerror = () => {
+      stateLabel.textContent = "RECONNECTING";
+      stateLabel.className = "waterfall-state disconnected";
+    };
+    source.onmessage = event => {
+      try {
+        const sample = JSON.parse(event.data);
+        drawWaterfallRow(sample.psd);
+        if (Number.isFinite(Number(sample.center))) {
+          $("#waterfall-center").textContent = (Number(sample.center) / 1e6).toFixed(6) + " MHz";
+        }
+        if (Number.isFinite(Number(sample.rssi))) {
+          $("#waterfall-rssi").textContent = "RSSI " + Number(sample.rssi).toFixed(1) + " dB";
+        }
+        stateLabel.textContent = "LIVE";
+        stateLabel.className = "waterfall-state connected";
+      } catch (_) {
+        stateLabel.textContent = "BAD DATA";
+        stateLabel.className = "waterfall-state disconnected";
+      }
+    };
+  }
+
   function statusClass(value) {
     if (["active", "running", "connected"].includes(String(value).toLowerCase())) return "active";
     if (["failed", "error", "inactive", "dead"].includes(String(value).toLowerCase())) return "failed";
@@ -115,11 +199,12 @@
     $("#icecast-status").textContent = data.services?.["icecast25.service"] || "UNKNOWN";
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
-    const receiver = data.receiver || {};
-    const lockStatus = receiver.lock_status || "NO DATA";
+    const receiverMonitor = data.receiver || {};
+    const lockStatus = receiverMonitor.lock_status || "NO DATA";
     $("#lock-status").textContent = lockStatus;
-    $("#lock-note").textContent = receiver.last_sync_at
-      ? "Last sync " + receiver.last_sync_at + " · age " + (receiver.sync_age_seconds ?? "—") + "s"
+    $("#lock-note").textContent = receiverMonitor.last_sync_at
+      ? "Last sync " + receiverMonitor.last_sync_at + " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s · CRC OK " +
+        (receiverMonitor.crc_ok_count ?? 0) + " / ERR " + (receiverMonitor.crc_error_count ?? 0)
       : "Menunggu TETRA sync daripada receiver.log";
     $("#lock-status").previousElementSibling.className = "status-dot " +
       (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");
@@ -127,6 +212,7 @@
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
     updateCallFilters();
+    startWaterfall();
   }
 
   function renderServices(services) {
@@ -616,7 +702,6 @@
     $("#close-import-panel").addEventListener("click", () => $("#ttt-import-panel").classList.add("hidden"));
     $("#run-import").addEventListener("click", importSelectedFiles);
     $("#export-ttt-button").addEventListener("click", exportTtt);
-    $("#purge-logs").addEventListener("click", () => showToast("Log retention backend belum dipasang.", true));
   }
 
   async function start() {
