@@ -18,6 +18,10 @@ if ! id tetra-pi >/dev/null 2>&1; then
   exit 1
 fi
 
+install -d -m 0755 /opt/tetra-pi/src
+rm -rf /opt/tetra-pi/src/tetra_pi
+cp -a "$ROOT_DIR/src/tetra_pi" /opt/tetra-pi/src/
+
 if ! "$PYTHON" -m venv --help >/dev/null 2>&1; then
   echo "python3-venv belum dipasang. Pasang: sudo apt install python3-venv python3-pip" >&2
   exit 1
