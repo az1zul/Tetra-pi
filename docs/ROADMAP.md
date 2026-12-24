@@ -10,7 +10,22 @@
 - [x] Independent ALSA and optional Icecast output workers.
 - [x] Diagnostics and unit tests, including a local mock Icecast source test.
 
-## Next: target hardware validation
+## Dashboard and TTT compatibility (in progress)
+
+- [x] Create isolated dashboard development branch.
+- [x] Add TTT format parsers/exporters for GSSI, SSI, REC GSSI, MCC, now-playing, status codes and unknown SDS protocol mappings.
+- [x] Add MCC country-code lookup reference data.
+- [x] Add synthetic tests; do not include uploaded operator-specific sample files.
+- [ ] Add SQLite data model for groups, radio users, calls, frames and recordings.
+- [ ] Add import preview, merge, export backup and safe atomic file replacement.
+- [ ] Add tabbed web UI: Overview, Decoded Frames, Calls, Groups, Users, Log, Statistics, Recordings.
+- [ ] Add local authentication and LAN-admin / Cloudflare-Access remote read-only mode.
+- [ ] Add receiver waterfall proxy restricted to localhost.
+- [ ] Add log rotation, 3-day automatic retention and manual retention controls.
+- [ ] Validate call/SSI/GSSI event mapping against real clear-call logs from the Pi.
+- [ ] Verify per-GSSI MP3 call recording end-to-end before enabling REC in production.
+
+## Target hardware validation
 
 - [ ] Build upstream dependencies on the actual Raspberry Pi.
 - [ ] Confirm RTL-SDR detection, stable sample stream and CPU usage.
@@ -19,9 +34,3 @@
 - [ ] Test actual ALSA device and audio permissions.
 - [ ] Test Icecast 2.4+ authentication, MP3 playback and reconnect behaviour.
 - [ ] Long-duration soak test and USB disconnect/reconnect handling.
-
-## Later improvements
-
-- [ ] Add structured runtime state for active calls and audio statistics.
-- [ ] Add optional recording rotation and retention policy.
-- [ ] Add multi-channel receiver configuration after single-channel stability is proven.
