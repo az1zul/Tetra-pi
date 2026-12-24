@@ -10,11 +10,11 @@ dist/
 
 # Operator-specific TTT files may contain private network and radio-ID data.
 # Keep these local; only the public MCC reference shipped under data/ttt is tracked.
-TETRA_GSSI.txt
-TETRA_SSI.txt
-TETRA_rec_gssi.txt
-TETRA_nowplaying.txt
-TETRA_sds_unknown_protocol.txt
-TETRA_status_codes.txt
-TETRA_mnc.txt
-TETRA_la.txt
+/TETRA_GSSI.txt
+/TETRA_SSI.txt
+/TETRA_rec_gssi.txt
+/TETRA_nowplaying.txt
+/TETRA_sds_unknown_protocol.txt
+/TETRA_status_codes.txt
+/TETRA_mnc.txt
+/TETRA_la.txt
