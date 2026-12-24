@@ -53,6 +53,9 @@ def _load_settings(config_path: str) -> dict:
     rows = settings.get("terminal_rows", 60)
     columns = settings.get("terminal_columns", 203)
     timeout = settings.get("startup_timeout_seconds", 20)
+    log_signalling = settings.get("log_signalling", True)
+    if not isinstance(log_signalling, bool):
+        raise ValueError("telive.log_signalling mesti true atau false.")
     for key, value, low, high in (
         ("port", port, 1, 65535),
         ("terminal_rows", rows, 20, 200),
@@ -74,6 +77,7 @@ def _load_settings(config_path: str) -> dict:
         "columns": columns,
         "startup_timeout": float(timeout),
         "audio_mode": audio_mode,
+        "log_signalling": log_signalling,
     }
 
 
@@ -165,6 +169,12 @@ def run(config_path: str) -> int:
             time.sleep(0.1)
         if ready:
             LOG.info("Telive sedia; UDP port %s telah dibuka.", settings["port"])
+            if settings["log_signalling"]:
+                try:
+                    os.write(master_fd, b"l")
+                    LOG.info("Telive signalling logging diaktifkan melalui kekunci 'l'.")
+                except OSError as exc:
+                    LOG.warning("Tidak dapat mengaktifkan Telive signalling logging: %s", exc)
         else:
             LOG.error("Telive tidak membuka UDP port %s dalam masa ditetapkan.", settings["port"])
             _handle_signal(signal.SIGTERM, None)
