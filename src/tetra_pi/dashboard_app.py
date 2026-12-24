@@ -39,6 +39,10 @@ from .dashboard_db import (
 
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "dashboard_static"
+MCC_FILE = Path(os.environ.get(
+    "TETRA_PI_MCC_FILE",
+    str(APP_DIR.parents[1] / "data" / "ttt" / "TETRA_mcc.txt"),
+))
 DATA_DIR = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
 DB_PATH = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(DATA_DIR / "dashboard.sqlite3")))
 COOKIE_NAME = "tetra_pi_session"
@@ -166,8 +170,7 @@ def _require_lan_admin(request: Request) -> None:
 
 
 def _initialize() -> None:
-    mcc_path = APP_DIR.parents[1] / "data" / "ttt" / "TETRA_mcc.txt"
-    mcc_text = mcc_path.read_text(encoding="utf-8") if mcc_path.is_file() else None
+    mcc_text = MCC_FILE.read_text(encoding="utf-8") if MCC_FILE.is_file() else None
     initialize_database(DB_PATH, mcc_text=mcc_text)
 
 
@@ -203,7 +206,7 @@ def session_info(request: Request) -> dict[str, Any]:
 
 
 @app.post("/api/login")
-def login(payload: LoginInput, response: Response) -> dict[str, bool]:
+def login(payload: LoginInput, request: Request, response: Response) -> dict[str, bool]:
     expected = _secret("TETRA_PI_DASHBOARD_PASSWORD")
     if not secrets.compare_digest(payload.password, expected):
         raise HTTPException(status_code=401, detail="Kata laluan tidak tepat.")
@@ -212,7 +215,16 @@ def login(payload: LoginInput, response: Response) -> dict[str, bool]:
         _new_session_token(),
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
-        secure=os.environ.get("TETRA_PI_DASHBOARD_COOKIE_SECURE", "0") == "1",
+        secure=(
+            os.environ.get("TETRA_PI_DASHBOARD_COOKIE_SECURE", "auto") == "1"
+            or (
+                os.environ.get("TETRA_PI_DASHBOARD_COOKIE_SECURE", "auto") == "auto"
+                and (
+                    request.url.scheme == "https"
+                    or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https"
+                )
+            )
+        ),
         samesite="strict",
         path="/",
     )
