@@ -364,9 +364,10 @@
       '</td><td>' + escapeHtml(call.carrier ?? "—") + '</td><td>' + escapeHtml(call.timeslot ?? "—") +
       '</td><td class="id-cell">' + escapeHtml(call.source_call_id ?? "—") + '</td><td>' +
       (call.priority ? '<span class="badge">P' + escapeHtml(call.priority) + '</span>' : "—") +
-      '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td>' + escapeHtml(call.from_issi || "—") +
-      '</td><td>' + escapeHtml(call.to_issi || call.gssi || "—") + '</td><td>' + escapeHtml(call.mode || "—") +
-      '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>'
+      '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td class="id-cell">' + escapeHtml(call.raw_ssi_1 || "—") +
+      '</td><td class="id-cell">' + escapeHtml(call.raw_ssi_2 || "—") + '</td><td>' +
+      escapeHtml(call.usage_id || "—") + '</td><td>' + escapeHtml(call.address_type || "—") +
+      '</td><td>' + escapeHtml(call.receiver_id || "—") + '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>'
     ).join("");
     $("#calls-empty").classList.toggle("hidden", filtered.length > 0);
   }
