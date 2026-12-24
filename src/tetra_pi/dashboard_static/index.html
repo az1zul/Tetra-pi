@@ -258,9 +258,10 @@
             <label>Delete archived logs older than
               <select id="retention-days"><option>1</option><option>2</option><option>3</option><option>7</option><option>30</option></select> days
             </label>
-            <button id="purge-logs" class="danger" disabled>Manual purge (not installed yet)</button>
+            <button id="purge-logs" class="danger">Delete archived logs</button>
+            <span id="retention-preview" class="muted small">Checking eligible archives…</span>
           </div>
-          <p class="muted small">Pemadaman manual akan memerlukan backend retention dan pengesahan tambahan.</p>
+          <p class="muted small">Hanya arkib yang melepasi umur pilihan akan dipadam. Fail log aktif tidak disentuh.</p>
         </div>
       </section>
 
