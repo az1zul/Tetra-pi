@@ -175,7 +175,7 @@
     form.elements.label.value = group?.label || "";
     form.elements.priority.value = String(group?.priority ?? 0);
     form.elements.lockout_skip.checked = Boolean(group?.lockout_skip);
-    form.elements.gssi.readOnly = Boolean(group);
+    form.elements.gssi.readOnly = false;
     $("#group-editor-title").textContent = group ? "Edit GSSI " + group.gssi : "Add group";
     $("#group-form-message").textContent = "";
     $("#group-editor").classList.remove("hidden");
@@ -193,6 +193,19 @@
     };
     try {
       await api("/api/groups", { method: "POST", body: JSON.stringify(payload) });
+      const old = state.editingGroup;
+      if (old && (old.gssi !== payload.gssi || old.mcc !== payload.mcc || old.mnc !== payload.mnc)) {
+        if (old.rec && old.gssi !== payload.gssi) {
+          await api("/api/groups/" + encodeURIComponent(payload.gssi) + "/record", {
+            method: "POST", body: JSON.stringify({ enabled: true })
+          });
+        }
+        await api("/api/groups", {
+          method: "DELETE",
+          body: JSON.stringify({ gssi: old.gssi, mcc: old.mcc, mnc: old.mnc })
+        });
+      }
+      state.editingGroup = null;
       $("#group-form-message").textContent = "Saved.";
       showToast("Group saved.");
       await loadGroups();
@@ -264,7 +277,7 @@
     form.elements.mnc.value = user?.mnc || "321";
     form.elements.label.value = user?.label || "";
     form.elements.last_seen.value = user?.last_seen || "";
-    form.elements.issi.readOnly = Boolean(user);
+    form.elements.issi.readOnly = false;
     $("#user-editor-title").textContent = user ? "Edit ISSI " + user.issi : "Add user";
     $("#user-form-message").textContent = "";
     $("#user-editor").classList.remove("hidden");
@@ -282,6 +295,15 @@
     };
     try {
       await api("/api/users", { method: "POST", body: JSON.stringify(payload) });
+      const old = state.editingUser;
+      if (old && (old.issi !== payload.issi || old.gssi !== payload.gssi ||
+          old.mcc !== payload.mcc || old.mnc !== payload.mnc)) {
+        await api("/api/users", {
+          method: "DELETE",
+          body: JSON.stringify({ issi: old.issi, gssi: old.gssi, mcc: old.mcc, mnc: old.mnc })
+        });
+      }
+      state.editingUser = null;
       $("#user-form-message").textContent = "Saved.";
       showToast("Radio ID saved.");
       await loadUsers();
