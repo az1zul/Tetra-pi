@@ -42,7 +42,7 @@ class SupervisorTests(unittest.TestCase):
             command = (
                 sys.executable,
                 "-c",
-                "import sys; print('receiver-error-line', file=sys.stderr)",
+                "import sys; print('receiver-output-line'); print('receiver-error-line', file=sys.stderr)",
             )
             pipeline = PipelineConfig(
                 name="test-stderr-log",
@@ -58,7 +58,9 @@ class SupervisorTests(unittest.TestCase):
             )
             worker = PipelineWorker(pipeline, app, threading.Event())
             self.assertEqual(worker._run_once(), 0)
-            self.assertIn("receiver-error-line", log_file.read_text(encoding="utf-8"))
+            logged = log_file.read_text(encoding="utf-8")
+            self.assertIn("receiver-error-line", logged)
+            self.assertIn("receiver-output-line", logged)
 
     def test_nonzero_exit_is_reported(self):
         pipeline = PipelineConfig(
