@@ -1,0 +1,2 @@
+# Define binary-to-text conversion for unknown SDS UDT-4 protocols.
+# MCC;MNC;protocolID;binary_parameters
