@@ -47,6 +47,7 @@ MCC_FILE = Path(os.environ.get(
 ))
 DATA_DIR = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
 DB_PATH = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(DATA_DIR / "dashboard.sqlite3")))
+RECORDINGS_DIR = Path(os.environ.get("TETRA_PI_RECORDINGS_DIR", str(DATA_DIR / "recordings"))).resolve()
 COOKIE_NAME = "tetra_pi_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 
@@ -406,7 +407,34 @@ def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
         rows = connection.execute(
             "SELECT * FROM recordings ORDER BY started_at DESC LIMIT ?", (limit,)
         ).fetchall()
-    return [dict(row) for row in rows]
+    result: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item["file_name"] = Path(str(item.pop("file_path"))).name
+        result.append(item)
+    return result
+
+
+@app.get("/api/recordings/{recording_id}/audio")
+def play_recording(recording_id: int, request: Request) -> FileResponse:
+    _require_login(request)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute(
+            "SELECT file_path, format FROM recordings WHERE id=?", (recording_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Rakaman tidak dijumpai.")
+    if str(row["format"]).lower() != "mp3":
+        raise HTTPException(status_code=415, detail="Hanya fail MP3 disokong untuk playback.")
+    path = Path(str(row["file_path"])).resolve()
+    try:
+        path.relative_to(RECORDINGS_DIR)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail="Laluan rakaman di luar direktori dibenarkan.") from exc
+    if path.suffix.lower() != ".mp3" or not path.is_file():
+        raise HTTPException(status_code=404, detail="Fail MP3 tidak dijumpai.")
+    return FileResponse(path, media_type="audio/mpeg", filename=path.name)
 
 
 @app.get("/api/logs/archives")
