@@ -1,0 +1,2 @@
+# Define messages for TETRA status codes.
+# MCC;MNC;status_code;message
