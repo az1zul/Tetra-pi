@@ -190,6 +190,11 @@ def delete_group(
             "DELETE FROM groups WHERE gssi=? AND mcc=? AND mnc=?",
             (gssi, mcc, mnc),
         )
+        remaining = connection.execute(
+            "SELECT 1 FROM groups WHERE gssi=? LIMIT 1", (gssi,)
+        ).fetchone()
+        if remaining is None:
+            connection.execute("DELETE FROM recording_groups WHERE gssi=?", (gssi,))
 
 
 def set_group_recording(
