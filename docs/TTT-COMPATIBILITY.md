@@ -30,11 +30,13 @@ TTT documentation warns that GSSI/SSI records can be written again when TTT
 exits and advises against editing those files while TTT is running. Therefore:
 
 1. Tetra-pi's SQLite database is the dashboard's working source of truth.
-2. Import reads TTT files and merges/updates records after a preview.
-3. Export writes a backup first, validates the new text, then atomically
-   replaces the target file.
-4. The dashboard must warn and require confirmation that TTT is stopped before
-   exporting GSSI, SSI, or selected-recording files.
+2. Import validates the complete selected file set before applying a database
+   transaction, then merges/updates records. Records absent from an import are
+   not deleted automatically.
+3. Export generates and downloads the three compatible text files; it does not
+   overwrite a TTT installation's files automatically.
+4. Stop TTT before manually replacing its GSSI/SSI/REC files with exported
+   copies. TTT may rewrite its GSSI/SSI records on exit.
 5. `TETRA_nowplaying.txt` is read-only from Tetra-pi's point of view.
 
 Never commit operator-specific `TETRA_GSSI.txt`, `TETRA_SSI.txt`,
