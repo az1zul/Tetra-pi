@@ -92,6 +92,15 @@ unapply_telive_stereo2_patch() {
   python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" reverse "$TELIVE_DIR/telive.c"
 }
 
+unapply_tetra_rtlsdr_waterfall_patch() {
+  [ -f "$RTL_DIR/web_server.c" ] || return 0
+  python3 "$ROOT_DIR/scripts/patch_tetra_rtlsdr_waterfall.py" reverse "$RTL_DIR/web_server.c"
+}
+
+apply_tetra_rtlsdr_waterfall_patch() {
+  python3 "$ROOT_DIR/scripts/patch_tetra_rtlsdr_waterfall.py" apply "$RTL_DIR/web_server.c"
+}
+
 apply_telive_stereo2_patch() {
   python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" apply "$TELIVE_DIR/telive.c"
 }
@@ -135,6 +144,7 @@ apply_osmo_compat_fix() {
     sed -i 's/^CFLAGS=/CFLAGS=-include talloc.h /' "$makefile"
   fi
 }
+unapply_tetra_rtlsdr_waterfall_patch
 unapply_osmo_compat_fix
 unapply_telive_compat_fix
 unapply_telive_stereo2_patch
@@ -144,6 +154,7 @@ clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
 apply_osmo_compat_fix
 apply_telive_compat_fix
 apply_telive_stereo2_patch
+apply_tetra_rtlsdr_waterfall_patch
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
