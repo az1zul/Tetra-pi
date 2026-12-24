@@ -53,7 +53,17 @@ else
 fi
 
 install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-dashboard.service" /etc/systemd/system/tetra-pi-dashboard.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-log-retention.service" /etc/systemd/system/tetra-pi-log-retention.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-log-retention.timer" /etc/systemd/system/tetra-pi-log-retention.timer
+
+if command -v logrotate >/dev/null 2>&1 && [ -d /etc/logrotate.d ]; then
+  install -o root -g root -m 0644 "$ROOT_DIR/config/tetra-pi.logrotate" /etc/logrotate.d/tetra-pi
+else
+  echo "Amaran: logrotate tidak dijumpai. Pasang 'logrotate' untuk putaran fail receiver/telive."
+fi
+
 systemctl daemon-reload
+systemctl enable --now tetra-pi-log-retention.timer
 systemctl enable --now tetra-pi-dashboard.service
 
 echo "Dashboard: http://IP-RASPBERRY-PI:8766"
