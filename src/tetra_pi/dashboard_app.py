@@ -475,7 +475,11 @@ def play_recording(recording_id: int, request: Request) -> FileResponse:
         raise HTTPException(status_code=403, detail="Laluan rakaman di luar direktori dibenarkan.") from exc
     if path.suffix.lower() != ".mp3" or not path.is_file():
         raise HTTPException(status_code=404, detail="Fail MP3 tidak dijumpai.")
-    return FileResponse(path, media_type="audio/mpeg", filename=path.name)
+    return FileResponse(
+        path,
+        media_type="audio/mpeg",
+        headers={"Content-Disposition": f'inline; filename="{path.name}"'},
+    )
 
 
 @app.get("/api/logs/archives")
