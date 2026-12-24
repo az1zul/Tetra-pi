@@ -67,3 +67,48 @@ See [installation](docs/INSTALLATION.md), [architecture](docs/ARCHITECTURE.md), 
 ## Legal and licensing
 
 Use only for lawful reception of unencrypted communications or systems for which the operator is explicitly authorized. Tetra-pi does not provide key recovery or unauthorized decryption. Third-party tools retain their own licenses; review their upstream terms before installing or redistributing them. The ETSI speech codec is not bundled or redistributed by this repository.
+
+## Optional monitoring dashboard (development branch)
+
+The tabbed dashboard is being developed separately on
+`feature/dashboard-ttt-compatible`. It is optional and does not replace or
+restart the receiver service.
+
+After checking out this branch and installing Tetra-pi, install the dashboard
+with:
+
+```sh
+sudo sh ./scripts/install-dashboard.sh
+sudo cat /etc/tetra-pi/dashboard.env
+```
+
+Open `http://<raspberry-pi-lan-ip>:8766` from the LAN. The installer creates
+a random dashboard password and signing secret if the environment file does
+not already exist. Keep that file private.
+
+For remote access, configure Cloudflare Tunnel to send the hostname to
+`http://127.0.0.1:8766`, then protect the hostname with a Cloudflare Access
+policy. Do not publish the dashboard port directly to the public Internet.
+Remote sessions are read-only; editing groups, radio IDs, REC selections,
+TTT import/export and log deletion are LAN-only.
+
+### TTT data interchange and privacy
+
+The dashboard supports the documented TTT text formats for GSSI, SSI, selected
+recording GSSIs, MCC country names, status codes, unknown SDS protocol
+parameters and now-playing status. See
+[TTT compatibility](docs/TTT-COMPATIBILITY.md).
+
+Only the MCC country-name reference list is committed under
+`data/ttt/TETRA_mcc.txt`. Operator-specific GSSI/SSI lists, selected recording
+groups, now-playing files and network-specific configuration remain local and
+are ignored by Git.
+
+### Dashboard implementation status
+
+The current branch includes the SQLite identity database, TTT parsers/exporters,
+a responsive tabbed UI, LAN-only editing, optional dashboard authentication,
+and archived-log retention controls. Call/frame event ingestion, the protected
+waterfall proxy and verified per-GSSI MP3 recording still require validation
+against the live Raspberry Pi pipeline. The UI deliberately shows an empty
+feed state rather than inventing live calls or decoded frames.
