@@ -163,6 +163,79 @@ class AudioBridgeTests(unittest.TestCase):
                 settings = load_bridge_settings(config)
         self.assertTrue(settings.icecast.enabled)
 
+    def test_icecast_mount_starts_with_silence_before_audio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_ffmpeg = root / "ffmpeg"
+            fake_ffmpeg.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import sys\\n"
+                "while True:\\n"
+                "    block = sys.stdin.buffer.read(640)\\n"
+                "    if not block:\\n"
+                "        break\\n"
+                "    sys.stdout.buffer.write(block)\\n"
+                "    sys.stdout.buffer.flush()\\n",
+                encoding="utf-8",
+            )
+            fake_ffmpeg.chmod(0o755)
+
+            connected = threading.Event()
+            silence_sent = threading.Event()
+            real_audio_sent = threading.Event()
+            sent_chunks = []
+            all_sent = bytearray()
+
+            class FakeShout:
+                channels = None
+
+                def __init__(self, _settings, _password, channels=1):
+                    type(self).channels = channels
+
+                def connect(self):
+                    connected.set()
+
+                def send(self, data):
+                    chunk = bytes(data)
+                    sent_chunks.append(chunk)
+                    all_sent.extend(chunk)
+                    if chunk and not any(chunk):
+                        silence_sent.set()
+                    if b"\\x11" in chunk:
+                        real_audio_sent.set()
+
+                def close(self):
+                    pass
+
+            audio = AudioSettings(
+                local_enabled=False, sample_rate=8000, channels=2, queue_chunks=8,
+            )
+            icecast = IcecastSettings(
+                enabled=True, host="127.0.0.1", port=8080,
+                mount="/keepalive-test", username="source",
+                password_env="TETRA_TEST_ICECAST_PASSWORD",
+                ffmpeg_path=str(fake_ffmpeg), reconnect_seconds=1,
+            )
+
+            with patch.dict(os.environ, {"TETRA_TEST_ICECAST_PASSWORD": "secret"}):
+                with patch("tetra_pi.audio_bridge.ctypes.util.find_library", return_value="libshout-test.so"):
+                    with patch("tetra_pi.audio_bridge.ctypes.CDLL", return_value=object()):
+                        with patch("tetra_pi.audio_bridge.LibShoutClient", FakeShout):
+                            sink = IcecastSink(audio, icecast)
+                            sink.start()
+                            try:
+                                self.assertTrue(connected.wait(3), "Icecast source was not opened without call audio")
+                                self.assertTrue(silence_sent.wait(3), "silent PCM did not reach the Icecast sender")
+                                self.assertEqual(FakeShout.channels, 2)
+                                sink.put(bytes([0x11]) * 640)
+                                self.assertTrue(real_audio_sent.wait(3), "decoded PCM did not reach the Icecast sender")
+                            finally:
+                                sink.close()
+
+            self.assertTrue(sent_chunks)
+            self.assertEqual(sent_chunks[0], bytes(len(sent_chunks[0])))
+            self.assertIn(0x11, all_sent)
+
     @unittest.skipUnless(ctypes.util.find_library("shout") and shutil.which("ffmpeg"), "requires libshout and ffmpeg")
     def test_ffmpeg_to_libshout_http_source_smoke_test(self):
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
