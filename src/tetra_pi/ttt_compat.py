@@ -185,7 +185,10 @@ def parse_mcc(text: str) -> list[MCCRecord]:
         _require_digits(mcc, "TETRA_mcc.txt", line, "MCC")
         if not label:
             raise TTTFormatError(f"TETRA_mcc.txt:{line}: country label cannot be empty.")
-        _validate_label(label, "TETRA_mcc.txt", line)
+        if "|" in label:
+            raise TTTFormatError(
+                f"TETRA_mcc.txt:{line}: TTT country labels cannot contain '|'."
+            )
         records.append(MCCRecord(mcc, label))
     return records
 
