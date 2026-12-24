@@ -623,6 +623,7 @@
 
   async function exportTtt() {
     if (!state.admin) return;
+    if (!confirm("Sediakan fail TTT untuk dimuat turun? Export tidak mengubah folder TTT. Hentikan TTT dahulu sebelum menggantikan fail GSSI/SSI/REC di folder program TTT.")) return;
     try {
       const result = await api("/api/ttt/export");
       for (const [filename, content] of Object.entries(result)) downloadText(filename, content);
