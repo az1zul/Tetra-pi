@@ -118,7 +118,7 @@
     $("#lock-status").textContent = "NO DATA";
     $("#lock-note").textContent = "Sync event collector belum disambungkan";
     $("#active-calls").textContent = "—";
-    renderServices(data.services || {});
+    renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
     updateCallFilters();
   }
