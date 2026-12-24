@@ -80,7 +80,11 @@ class PipelineWorker(threading.Thread):
                 process = subprocess.Popen(
                     command,
                     stdin=previous_stdout,
-                    stdout=None if is_last else subprocess.PIPE,
+                    stdout=(
+                        stderr_handle if is_last and stderr_handle is not None
+                        else None if is_last
+                        else subprocess.PIPE
+                    ),
                     stderr=stderr_handle,
                     cwd=cwd,
                     env=child_env,
