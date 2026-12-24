@@ -1,0 +1,20 @@
+[Unit]
+Description=Remove Tetra-pi archived logs older than three days
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=tetra-pi
+Group=tetra-pi
+Environment=TETRA_PI_DATA_DIR=/var/lib/tetra-pi
+ExecStart=/opt/tetra-pi/venv/bin/python -m tetra_pi.log_retention --days 3 --execute
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tetra-pi
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
