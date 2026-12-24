@@ -43,6 +43,7 @@ console_log = "/var/lib/tetra-pi/telive-console.log"
 terminal_rows = 60
 terminal_columns = 203
 startup_timeout_seconds = 30
+log_signalling = true # start Telive's signalling log for dashboard history
 
 [audio]
 enabled = true
