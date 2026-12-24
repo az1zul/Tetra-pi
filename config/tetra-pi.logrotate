@@ -1,7 +1,5 @@
 /var/lib/tetra-pi/receiver.log
 /var/lib/tetra-pi/telive.log
-/var/lib/tetra-pi/telive-console.log
-/var/lib/tetra-pi/audio.log
 /var/lib/tetra-pi/dashboard.log {
     daily
     rotate 14
