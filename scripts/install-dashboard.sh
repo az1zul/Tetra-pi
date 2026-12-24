@@ -38,9 +38,10 @@ if [ ! -f /etc/tetra-pi/dashboard.env ]; then
   {
     printf 'TETRA_PI_DASHBOARD_PASSWORD=%s\n' "$PASSWORD"
     printf 'TETRA_PI_DASHBOARD_SECRET=%s\n' "$SECRET"
-    printf 'TETRA_PI_DASHBOARD_COOKIE_SECURE=0\n'
+    printf 'TETRA_PI_DASHBOARD_COOKIE_SECURE=auto\n'
     printf 'TETRA_PI_DATA_DIR=/var/lib/tetra-pi\n'
     printf 'TETRA_PI_DASHBOARD_DB=/var/lib/tetra-pi/dashboard.sqlite3\n'
+    printf 'TETRA_PI_MCC_FILE=/opt/tetra-pi/data/ttt/TETRA_mcc.txt\n'
   } > /etc/tetra-pi/dashboard.env
   chmod 0640 /etc/tetra-pi/dashboard.env
   chown root:tetra-pi /etc/tetra-pi/dashboard.env
