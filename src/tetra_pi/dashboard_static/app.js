@@ -115,8 +115,14 @@
     $("#icecast-status").textContent = data.services?.["icecast25.service"] || "UNKNOWN";
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
-    $("#lock-status").textContent = "NO DATA";
-    $("#lock-note").textContent = "Sync event collector belum disambungkan";
+    const receiver = data.receiver || {};
+    const lockStatus = receiver.lock_status || "NO DATA";
+    $("#lock-status").textContent = lockStatus;
+    $("#lock-note").textContent = receiver.last_sync_at
+      ? "Last sync " + receiver.last_sync_at + " · age " + (receiver.sync_age_seconds ?? "—") + "s"
+      : "Menunggu TETRA sync daripada receiver.log";
+    $("#lock-status").previousElementSibling.className = "status-dot " +
+      (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");
     $("#active-calls").textContent = "—";
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
