@@ -106,9 +106,15 @@ are ignored by Git.
 
 ### Dashboard implementation status
 
-The current branch includes the SQLite identity database, TTT parsers/exporters,
-a responsive tabbed UI, LAN-only editing, optional dashboard authentication,
-and archived-log retention controls. Call/frame event ingestion, the protected
-waterfall proxy and verified per-GSSI MP3 recording still require validation
-against the live Raspberry Pi pipeline. The UI deliberately shows an empty
-feed state rather than inventing live calls or decoded frames.
+The current branch includes the SQLite identity database, TTT parsers/exporters
+and empty same-name templates, a responsive tabbed UI, LAN-only identity and REC
+editing, dashboard login, remote read-only sessions, archived-log retention,
+receiver SYNC/CRC parsing, Telive signalling-log collection, and a loopback-only
+waterfall proxy. CI covers Python 3.11–3.13, shell syntax, JavaScript syntax,
+the app import and the example configuration.
+
+This is still a development branch and has not been installed or hardware-tested
+on the target Pi. The Calls tab intentionally shows raw SSI/usage fields rather
+than guessing caller/called roles. The REC list is persisted and TTT-compatible,
+but the selected-GSSI MP3 recording writer is not yet implemented or verified.
+Cloudflare Tunnel/Access must be configured separately.
