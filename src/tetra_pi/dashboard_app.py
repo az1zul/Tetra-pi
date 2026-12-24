@@ -16,6 +16,8 @@ import secrets
 import sqlite3
 import subprocess
 import time
+
+from .telive_events import TeliveLogCollector
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -60,6 +62,23 @@ _LOG_FILES = {
 }
 
 app = FastAPI(title="Tetra-pi Dashboard", version="0.1.0")
+_TELIVE_COLLECTOR: TeliveLogCollector | None = None
+
+
+@app.on_event("startup")
+def _start_telive_collector() -> None:
+    global _TELIVE_COLLECTOR
+    if os.environ.get("TETRA_PI_TELIVE_COLLECTOR_ENABLED", "1") != "1":
+        return
+    if _TELIVE_COLLECTOR is None:
+        _TELIVE_COLLECTOR = TeliveLogCollector(DB_PATH, DATA_DIR / "telive.log")
+    _TELIVE_COLLECTOR.start()
+
+
+@app.on_event("shutdown")
+def _stop_telive_collector() -> None:
+    if _TELIVE_COLLECTOR is not None:
+        _TELIVE_COLLECTOR.stop()
 
 
 class LoginInput(BaseModel):
