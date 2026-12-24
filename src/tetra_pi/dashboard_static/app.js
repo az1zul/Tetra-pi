@@ -5,7 +5,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
-    frames: [], recordings: [], overview: null, editingGroup: null,
+    frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
     editingUser: null, activeTab: "overview", toastTimer: null
   };
 
@@ -105,6 +105,7 @@
     state.overview = data;
     state.groups = await api("/api/groups");
     state.users = await api("/api/users");
+    state.mccNames = await api("/api/mcc");
     $("#group-count").textContent = state.groups.length;
     $("#user-count").textContent = state.users.length;
     $("#rec-count").textContent = state.groups.filter(group => group.rec).length;
@@ -140,6 +141,14 @@
     updateCallFilters();
   }
 
+  function countryForMcc(mcc) {
+    return state.mccNames
+      .filter(item => item.mcc === String(mcc))
+      .map(item => item.label)
+      .filter(Boolean)
+      .join(" / ");
+  }
+
   function renderGroups() {
     const query = $("#group-search").value.trim().toLowerCase();
     const filtered = state.groups.filter(group =>
@@ -152,7 +161,7 @@
       (group.rec ? "checked " : "") + (state.admin ? "" : "disabled ") + 'aria-label="Record GSSI ' + escapeHtml(group.gssi) + '"></td>' +
       '<td>' + escapeHtml(group.mcc) + '</td><td>' + escapeHtml(group.mnc) + '</td>' +
       '<td><span class="badge">' + escapeHtml(group.priority) + '</span></td>' +
-      '<td>' + escapeHtml(group.label || "—") + '</td>' +
+      '<td>' + escapeHtml([group.label, countryForMcc(group.mcc)].filter(Boolean).join(" · ") || "—") + '</td>' +
       '<td>' + (group.lockout_skip ? '<span class="badge red">Skip</span>' : '<span class="badge">Normal</span>') + '</td>' +
       '<td><div class="row-actions"><button class="small-action" data-action="edit-group" data-gssi="' + escapeHtml(group.gssi) +
       '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '">Edit</button>' +
@@ -255,7 +264,8 @@
     $("#users-body").innerHTML = filtered.map(user =>
       '<tr><td class="id-cell">' + escapeHtml(user.issi) + '</td><td>' + escapeHtml(user.last_seen || "—") +
       '</td><td class="id-cell">' + escapeHtml(user.gssi) + '</td><td>' + escapeHtml(user.mcc) +
-      '</td><td>' + escapeHtml(user.mnc) + '</td><td>' + escapeHtml(user.label || "—") +
+      '</td><td>' + escapeHtml(user.mnc) + '</td><td>' +
+      escapeHtml([user.label, countryForMcc(user.mcc)].filter(Boolean).join(" · ") || "—") +
       '</td><td><div class="row-actions"><button class="small-action" data-action="edit-user" data-issi="' + escapeHtml(user.issi) +
       '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
       '" data-mnc="' + escapeHtml(user.mnc) + '">Edit</button><button class="small-action" data-action="delete-user" data-issi="' +
@@ -460,8 +470,9 @@
       '<tr><td>' + escapeHtml(recording.started_at || "—") + '</td><td class="id-cell">' +
       escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || "—") +
       '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
-      escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + escapeHtml(recording.file_path || "—") +
-      '</td><td>—</td></tr>'
+      escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + escapeHtml(recording.file_name || "—") +
+      '</td><td><audio controls preload="none" src="/api/recordings/' + encodeURIComponent(recording.id) +
+      '/audio"></audio></td></tr>'
     ).join("");
     $("#recordings-empty").classList.toggle("hidden", state.recordings.length > 0);
   }
