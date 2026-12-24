@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+from pathlib import Path
 import signal
 import socket
 import subprocess
@@ -67,15 +68,20 @@ class PipelineWorker(threading.Thread):
 
         LOG.info("Memulakan pipeline '%s'.", self.pipeline.name)
         previous_stdout = None
+        stderr_handle = None
         self.processes = []
         try:
+            if self.pipeline.stderr_log_file:
+                stderr_path = Path(expand_value(self.pipeline.stderr_log_file, child_env | self.pipeline.env))
+                stderr_path.parent.mkdir(parents=True, exist_ok=True)
+                stderr_handle = stderr_path.open("ab", buffering=0)
             for index, command in enumerate(commands):
                 is_last = index == len(commands) - 1
                 process = subprocess.Popen(
                     command,
                     stdin=previous_stdout,
                     stdout=None if is_last else subprocess.PIPE,
-                    stderr=None,
+                    stderr=stderr_handle,
                     cwd=cwd,
                     env=child_env,
                     close_fds=True,
@@ -114,6 +120,11 @@ class PipelineWorker(threading.Thread):
                 except OSError:
                     pass
             self._stop_processes()
+            if stderr_handle is not None:
+                try:
+                    stderr_handle.close()
+                except OSError:
+                    pass
 
     def _stop_processes(self) -> None:
         running = [process for process in self.processes if process.poll() is None]
