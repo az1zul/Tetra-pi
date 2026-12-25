@@ -65,7 +65,7 @@ jobs:
               )
               source = source.replace(anchor, declarations, 1)
               path.write_text(source)
-          PYPY
+          PY
           python3 scripts/patch_telive_stereo2.py apply "$TELIVE"
           python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
       - name: Compile patched Telive
