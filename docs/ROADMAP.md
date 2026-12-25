@@ -17,7 +17,10 @@
 - [x] Add MCC country-code lookup reference data.
 - [x] Add synthetic tests; do not include uploaded operator-specific sample files.
 - [ ] Add SQLite data model for groups, radio users, calls, frames and recordings.
-- [ ] Add import preview, merge, export backup and safe atomic file replacement.
+- [x] Add import preview, merge semantics, full TTT text export and ZIP backup.
+- [x] Validate every selected TTT file before one atomic SQLite import transaction.
+- [ ] Add an optional, explicitly configured TTT-folder replacement workflow with
+      backup and stop-state checks; current exports remain non-destructive downloads.
 - [ ] Add tabbed web UI: Overview, Decoded Frames, Calls, Groups, Users, Log, Statistics, Recordings.
 - [ ] Add local authentication and LAN-admin / Cloudflare-Access remote read-only mode.
 - [ ] Add receiver waterfall proxy restricted to localhost.
