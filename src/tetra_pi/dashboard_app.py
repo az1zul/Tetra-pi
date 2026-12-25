@@ -715,7 +715,7 @@ def calls(request: Request, limit: int = 200) -> list[dict[str, Any]]:
 @app.get("/api/slots")
 def timeslot_status(request: Request) -> list[dict[str, Any]]:
     _require_login(request)
-    return build_timeslot_snapshot(calls(request, limit=500))
+    return build_timeslot_snapshot(calls(request, limit=50))
 
 
 @app.get("/api/frames")
