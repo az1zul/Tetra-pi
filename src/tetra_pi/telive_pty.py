@@ -17,6 +17,8 @@ import termios
 import time
 import tomllib
 from logging.handlers import RotatingFileHandler
+
+from .raw_recording import RawRecordingService
 from pathlib import Path
 
 LOG = logging.getLogger("tetra_pi.telive")
@@ -126,8 +128,19 @@ def run(config_path: str) -> int:
     )
 
     env = os.environ.copy()
+    data_dir = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
+    database = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(data_dir / "dashboard.sqlite3")))
+    recorder: RawRecordingService | None = None
+    if database.is_file():
+        recorder = RawRecordingService(database, data_dir)
+        recorder.start()
+    else:
+        LOG.warning("Dashboard DB belum wujud; REC GSSI recorder belum diaktifkan: %s", database)
+
     env.update({
         "TERM": "xterm",
+        "TETRA_REC_GSSI_FILE": str(data_dir / "TETRA_rec_gssi.txt"),
+        "TETRA_REC_DIR": str(data_dir / "raw-recordings"),
         "TETRA_PORT": str(settings["port"]),
         "TETRA_OUTDIR": str(settings["out_dir"]),
         "TETRA_LOGFILE": str(settings["log_file"]),
@@ -219,6 +232,8 @@ def run(config_path: str) -> int:
             return os.waitstatus_to_exitcode(status)
         return 0 if ready else 1
     finally:
+        if recorder:
+            recorder.stop()
         if child_pid:
             try:
                 os.killpg(child_pid, signal.SIGKILL)
