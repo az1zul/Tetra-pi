@@ -476,6 +476,7 @@ class TeliveLogCollector:
         processed = 0
 
         with sqlite3.connect(self.database, timeout=10) as connection:
+            connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA busy_timeout=10000")
             _ensure_collector_tables(connection)
             state = connection.execute(
