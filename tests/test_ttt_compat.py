@@ -105,13 +105,24 @@ class TTTCompatibilityTests(unittest.TestCase):
         )
         statuses = [StatusCodeRecord("123", "4", "56789", "Status message")]
         self.assertEqual(
-            export_status_codes(statuses), "123;4;56789;Status message\n"
+            export_status_codes(statuses),
+            "# Define a message for status codes\n"
+            "#\n"
+            "#  MCC;MNC;status_code;message\n"
+            "#\n"
+            "123;4;56789;Status message\n",
         )
         protocols = [
             UnknownProtocolRecord("123", "4", "User_Defined_192", "e0,r0")
         ]
         self.assertEqual(
             export_unknown_protocols(protocols),
+            "# Define a offset to start converting to text\n"
+            "#\n"
+            "#  For unknown SDS UDT-4 protocols (e.g.User_Defined_xxx or Reserved_xxx)\n"
+            "#\n"
+            "#  MCC;MNC;procotolID;bin_parameters\n"
+            "#\n"
             "123;4;User_Defined_192;e0,r0\n",
         )
 
