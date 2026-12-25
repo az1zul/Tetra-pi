@@ -278,6 +278,28 @@ class TeliveLogCollectorTests(unittest.TestCase):
             self.assertEqual(call[1], "1")
             self.assertEqual(call[2], "2026-12-23T21:24:48")
 
+    def test_repeated_unallocated_release_only_closes_latest_call_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "telive.log"
+            initialize_database(database)
+            log_file.write_text(
+                "20261226 00:00:00 FUNC:NETINFO1 MCC:01f6 MNC:0141 RX:1\\n"
+                "20261226 00:00:01 FUNC:D-SETUP SSI:00090602 IDX:017 IDT:6 TN:1 RX:1\\n"
+                "20261226 00:00:02 FUNC:D-SETUP SSI:00090602 IDX:018 IDT:6 TN:1 RX:1\\n"
+                "20261226 00:00:03 FUNC:D-RELEASE SSI:00090602 IDX:000 IDT:1 TN:2 RX:1\\n"
+                "20261226 00:00:03 FUNC:D-RELEASE SSI:00090602 IDX:000 IDT:1 TN:2 RX:1\\n"
+                "20261226 00:00:03 FUNC:D-RELEASE SSI:00090602 IDX:000 IDT:1 TN:2 RX:1\\n",
+                encoding="utf-8",
+            )
+            TeliveLogCollector(database, log_file).poll_once()
+            with sqlite3.connect(database) as connection:
+                states = connection.execute(
+                    "SELECT usage_id, state FROM calls ORDER BY usage_id"
+                ).fetchall()
+            self.assertEqual(states, [("17", "setup"), ("18", "released")])
+
     def test_incomplete_final_line_is_not_consumed_until_newline(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
