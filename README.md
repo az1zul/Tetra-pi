@@ -110,11 +110,20 @@ The current branch includes the SQLite identity database, validated multi-file
 TTT import with preview, single-file export and full ZIP backup, a responsive
 tabbed UI, LAN-only identity and REC editing, dashboard login, remote read-only
 sessions, archived-log retention, receiver SYNC/CRC parsing, Telive signalling-
-log collection, and a loopback-only waterfall proxy. CI covers Python 3.11–3.13, shell syntax, JavaScript syntax,
-the app import and the example configuration.
+log collection, and a dedicated RF Waterfall tab.
 
-This is still a development branch and has not been installed or hardware-tested
-on the target Pi. The Calls tab intentionally shows raw SSI/usage fields rather
-than guessing caller/called roles. The REC list is persisted and TTT-compatible,
-but the selected-GSSI MP3 recording writer is not yet implemented or verified.
-Cloudflare Tunnel/Access must be configured separately.
+The Waterfall uses the same RTL-SDR IQ stream as the TETRA decoder. Its FFT
+branch is disabled by default and can be enabled from the dashboard; the current
+patch targets 512 FFT bins and approximately 5 updates per second at the default
+1.8 MS/s sample rate. Frequency, gain and PPM controls are proxied through the
+authenticated dashboard to the receiver's loopback-only HTTP API. Changing
+frequency or PPM affects the shared receiver and can temporarily interrupt TETRA
+synchronization and audio. The full upstream patch is applied when
+`scripts/build-upstreams.sh` rebuilds `tetra-rtlsdr`.
+
+The dashboard and upstream waterfall patch are still a development feature that
+must be deployed and verified on the target Pi. The Calls tab intentionally shows
+raw SSI/usage fields rather than guessing caller/called roles. The REC list is
+persisted and TTT-compatible, but the selected-GSSI MP3 recording writer is not
+yet implemented or verified. Cloudflare Tunnel/Access must be configured
+separately.
