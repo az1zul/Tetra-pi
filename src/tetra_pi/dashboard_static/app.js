@@ -7,7 +7,7 @@
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     frames: [], recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
-    waterfallMulti: false, waterfallMinDb: -100, waterfallMaxDb: -25,
+    waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
     editingUser: null, editingUserInline: false, activeTab: "overview", toastTimer: null,
     livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
     callsLoading: false, tttImportPayload: null
@@ -110,14 +110,58 @@
   function drawWaterfallRow(psd) {
     const canvas = $("#waterfall-canvas");
     if (!canvas || !Array.isArray(psd) || psd.length < 8) return;
-    const context = canvas.getContext("2d");
+
+    // Use robust per-frame percentiles instead of a fixed dB window. The
+    // upstream PSD level depends on tuner gain and signal amplitude, so a
+    // fixed -100..-25 dB range can saturate every pixel to the same colour.
+    const finitePowers = psd.map(Number)
+      .filter(value => Number.isFinite(value))
+      .sort((a, b) => a - b);
+    if (finitePowers.length < 8) return;
+
+    const percentile = fraction => {
+      const index = Math.max(0, Math.min(
+        finitePowers.length - 1,
+        Math.round((finitePowers.length - 1) * fraction)
+      ));
+      return finitePowers[index];
+    };
+
+    let targetLow = percentile(0.05);
+    let targetHigh = percentile(0.995);
+    let targetRange = targetHigh - targetLow;
+
+    // A nearly flat spectrum should sit around the middle of the colour map,
+    // not clip to yellow. Keep a useful minimum contrast window.
+    if (targetRange < 8) {
+      const middle = percentile(0.50);
+      targetLow = middle - 10;
+      targetHigh = middle + 10;
+    } else if (targetRange > 55) {
+      targetLow = targetHigh - 55;
+    }
+
+    // Smooth changes to the auto scale so adjacent waterfall rows do not
+    // flicker when a strong burst or interferer appears.
+    if (!Number.isFinite(state.waterfallMinDb) ||
+        !Number.isFinite(state.waterfallMaxDb)) {
+      state.waterfallMinDb = targetLow;
+      state.waterfallMaxDb = targetHigh;
+    } else {
+      const smoothing = 0.20;
+      state.waterfallMinDb += (targetLow - state.waterfallMinDb) * smoothing;
+      state.waterfallMaxDb += (targetHigh - state.waterfallMaxDb) * smoothing;
+    }
+
+    const low = state.waterfallMinDb;
+    const high = Math.max(low + 1, state.waterfallMaxDb);
+    const canvasContext = canvas.getContext("2d");
     const width = canvas.width;
     const height = canvas.height;
-    context.drawImage(canvas, 0, 0, width, height - 1, 0, 1, width, height - 1);
-    const row = context.createImageData(width, 1);
+    canvasContext.drawImage(canvas, 0, 0, width, height - 1, 0, 1, width, height - 1);
+    const row = canvasContext.createImageData(width, 1);
     const values = row.data;
-    const low = state.waterfallMinDb;
-    const high = state.waterfallMaxDb;
+
     for (let x = 0; x < width; x += 1) {
       const sourceIndex = Math.min(psd.length - 1, Math.floor(x * psd.length / width));
       const power = Number(psd[sourceIndex]);
@@ -129,9 +173,13 @@
       values[offset + 2] = blue;
       values[offset + 3] = 255;
     }
-    context.putImageData(row, 0, 0);
-  }
+    canvasContext.putImageData(row, 0, 0);
 
+    const scaleLabel = $("#waterfall-scale");
+    if (scaleLabel) {
+      scaleLabel.textContent = "FFT " + low.toFixed(1) + " to " + high.toFixed(1) + " dB";
+    }
+  }
   function startWaterfall() {
     if (!state.waterfallEnabled || state.waterfallSource ||
         !$("#waterfall-canvas") || !("EventSource" in window)) return;
@@ -140,6 +188,8 @@
     stateLabel.className = "waterfall-state";
     const source = new EventSource("/api/waterfall/stream");
     state.waterfallSource = source;
+    state.waterfallMinDb = null;
+    state.waterfallMaxDb = null;
     source.onopen = () => {
       stateLabel.textContent = "LIVE";
       stateLabel.className = "waterfall-state connected";
