@@ -273,9 +273,6 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             release_ssi = _normalise_numeric_id(
                 event.fields.get("SSI") or event.fields.get("SSI2")
             )
-            release_timeslot = _normalise_numeric_id(event.fields.get("TN"))
-            if release_timeslot is not None and int(release_timeslot) not in (1, 2, 3, 4):
-                release_timeslot = None
             mcc = _network_code_decimal(event.fields.get("MCC"))
             mnc = _network_code_decimal(event.fields.get("MNC"))
             if mcc is None or mnc is None:
