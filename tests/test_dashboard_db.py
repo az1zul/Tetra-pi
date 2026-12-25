@@ -74,27 +74,27 @@ class DashboardDatabaseTests(unittest.TestCase):
 
     def test_ttt_all_managed_files_validate_import_and_export(self):
         source_mcc = (
-            "340;Martinique (French Department of)\\n"
-            "340;Guadeloupe (French Department of)\\n"
-            "502;Malaysia\\n"
+            "340;Martinique (French Department of)\n"
+            "340;Guadeloupe (French Department of)\n"
+            "502;Malaysia\n"
         )
         source_status = (
-            "# Define a message for status codes\\n"
-            "#  MCC;MNC;status_code;message\\n"
-            "#\\n"
-            "123;4;56789;This is a status code message test\\n"
+            "# Define a message for status codes\n"
+            "#  MCC;MNC;status_code;message\n"
+            "#\n"
+            "123;4;56789;This is a status code message test\n"
         )
         source_unknown = (
-            "# Define a offset to start converting to text\\n"
-            "#  For unknown SDS UDT-4 protocols (e.g.User_Defined_xxx or Reserved_xxx)\\n"
-            "#\\n"
-            "#  MCC;MNC;procotolID;bin_parameters\\n"
-            "#\\n"
-            "123;4;User_Defined_192;e0,r0\\n"
+            "# Define a offset to start converting to text\n"
+            "#  For unknown SDS UDT-4 protocols (e.g.User_Defined_xxx or Reserved_xxx)\n"
+            "#\n"
+            "#  MCC;MNC;procotolID;bin_parameters\n"
+            "#\n"
+            "123;4;User_Defined_192;e0,r0\n"
         )
-        source_groups = "90611;502;321;ATC-OPS;2;True\\n"
-        source_users = "1311002;90611;502;321;Aero-1;8/12/2026 7:48:29 PM\\n"
-        source_rec = "90611\\n"
+        source_groups = "90611;502;321;ATC-OPS;2;True\n"
+        source_users = "1311002;90611;502;321;Aero-1;8/12/2026 7:48:29 PM\n"
+        source_rec = "90611\n"
 
         preview = validate_ttt_import(
             gssi_text=source_groups,
@@ -126,19 +126,19 @@ class DashboardDatabaseTests(unittest.TestCase):
         self.assertEqual(exported["TETRA_mcc.txt"], source_mcc)
         self.assertEqual(
             exported["TETRA_status_codes.txt"],
-            "123;4;56789;This is a status code message test\\n",
+            "123;4;56789;This is a status code message test\n",
         )
         self.assertEqual(
             exported["TETRA_sds_unknown_protocol.txt"],
-            "123;4;User_Defined_192;e0,r0\\n",
+            "123;4;User_Defined_192;e0,r0\n",
         )
 
     def test_invalid_file_prevents_all_database_changes(self):
         with self.assertRaises(ValueError):
             import_ttt_records(
                 self.database,
-                gssi_text="90611;502;321;ATC-OPS;2;True\\n",
-                unknown_protocols_text="502;321;MissingParameters\\n",
+                gssi_text="90611;502;321;ATC-OPS;2;True\n",
+                unknown_protocols_text="502;321;MissingParameters\n",
             )
         self.assertEqual(list_groups(self.database), [])
 
