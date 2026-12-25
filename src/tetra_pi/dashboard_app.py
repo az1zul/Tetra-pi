@@ -11,6 +11,7 @@ import hmac
 import ipaddress
 import json
 import os
+from io import BytesIO
 from pathlib import Path
 import secrets
 import sqlite3
@@ -18,6 +19,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from typing import Any
 
@@ -43,6 +45,7 @@ from .dashboard_db import (
     set_group_recording,
     upsert_group,
     upsert_radio_user,
+    validate_ttt_import,
 )
 
 APP_DIR = Path(__file__).resolve().parent
@@ -149,6 +152,9 @@ class TTTImportInput(BaseModel):
     gssi_text: str | None = None
     ssi_text: str | None = None
     rec_gssi_text: str | None = None
+    mcc_text: str | None = None
+    status_codes_text: str | None = None
+    unknown_protocols_text: str | None = None
 
 
 class RetentionPurgeInput(BaseModel):
@@ -466,6 +472,22 @@ def mcc_names(request: Request) -> list[dict[str, str]]:
     return list_mcc_names(DB_PATH)
 
 
+@app.post("/api/ttt/validate")
+def validate_ttt(payload: TTTImportInput, request: Request) -> dict[str, int]:
+    _require_lan_admin(request)
+    try:
+        return validate_ttt_import(
+            gssi_text=payload.gssi_text,
+            ssi_text=payload.ssi_text,
+            rec_gssi_text=payload.rec_gssi_text,
+            mcc_text=payload.mcc_text,
+            status_codes_text=payload.status_codes_text,
+            unknown_protocols_text=payload.unknown_protocols_text,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @app.post("/api/ttt/import")
 def import_ttt(payload: TTTImportInput, request: Request) -> dict[str, int]:
     _require_lan_admin(request)
@@ -475,6 +497,9 @@ def import_ttt(payload: TTTImportInput, request: Request) -> dict[str, int]:
             gssi_text=payload.gssi_text,
             ssi_text=payload.ssi_text,
             rec_gssi_text=payload.rec_gssi_text,
+            mcc_text=payload.mcc_text,
+            status_codes_text=payload.status_codes_text,
+            unknown_protocols_text=payload.unknown_protocols_text,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -484,6 +509,25 @@ def import_ttt(payload: TTTImportInput, request: Request) -> dict[str, int]:
 def export_ttt(request: Request) -> JSONResponse:
     _require_lan_admin(request)
     return JSONResponse(export_ttt_records(DB_PATH))
+
+
+@app.get("/api/ttt/export.zip")
+def export_ttt_zip(request: Request) -> Response:
+    _require_lan_admin(request)
+    files = export_ttt_records(DB_PATH)
+    archive = BytesIO()
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+        for filename, content in files.items():
+            bundle.writestr(filename, content)
+    archive.seek(0)
+    return Response(
+        content=archive.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="tetra-pi-ttt-export.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/api/calls")
