@@ -5,7 +5,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
-    frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
+    frames: [], recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: -100, waterfallMaxDb: -25,
     editingUser: null, editingUserInline: false, activeTab: "overview", toastTimer: null,
@@ -375,7 +375,9 @@
       if (!state.authenticated || state.activeTab !== tab) return;
       const task = tab === "frames" ? loadFrames() :
         tab === "calls" ? loadCalls() :
-        tab === "waterfall" ? loadWaterfallStatus() : loadLatestSignalling();
+        tab === "waterfall" ? loadWaterfallStatus() :
+        tab === "overview" ? Promise.all([loadLatestSignalling(), loadTimeslots()]) :
+        loadLatestSignalling();
       task.catch(error => {
         if (!state.authenticated) return;
         const status = tab === "frames" ? $("#frames-update-status") :
@@ -384,6 +386,62 @@
         if (status) status.textContent = "Update failed · " + error.message;
       });
     }, interval);
+  }
+
+  function renderTimeslots() {
+    const activeCount = state.slots.filter(slot => slot.state !== "idle").length;
+    $("#timeslot-update-status").textContent =
+      activeCount + " / 4 slots active · " + new Date().toLocaleTimeString("en-GB");
+    $("#timeslot-grid").innerHTML = state.slots.map(slot => {
+      const active = slot.state !== "idle";
+      const setup = slot.state === "setup";
+      const status = active ? (setup ? "SETUP" : "ACTIVE") : "IDLE";
+      const radioId = slot.radio_id || "—";
+      const radioLabel = slot.radio_label || (slot.radio_id ? "Unlabelled radio" : "Waiting for signalling identity");
+      let secondLabel = "TALK GROUP / TGID";
+      let secondId = slot.gssi || "—";
+      let secondName = slot.gssi_label || (slot.gssi ? "Unlabelled talkgroup" : "No group call");
+      if (!slot.gssi && slot.peer_id) {
+        secondLabel = "PEER / ISSI";
+        secondId = slot.peer_id;
+        secondName = slot.peer_label || "Peer identity";
+      } else if (!slot.gssi && active) {
+        secondName = "Group not identified";
+      }
+      const encrypted = active ? (slot.encrypted ? "ENCRYPTED" : "CLEAR") : "ENCRYPTION —";
+      const started = active && slot.started_at
+        ? frameTimeParts(slot.started_at).time + " MYT"
+        : (active ? "CALL IN PROGRESS" : "NO CALL");
+      return '<article class="timeslot-card ' + (setup ? "setup" : active ? "active" : "idle") + '">' +
+        '<div class="timeslot-card-head"><strong>TS' + escapeHtml(slot.timeslot) +
+        '</strong><span class="timeslot-status">' + escapeHtml(status) + '</span></div>' +
+        '<div class="timeslot-field"><span>RADIO ID / ISSI</span>' +
+        '<strong class="' + (radioId === "—" ? "slot-empty" : "") + '">' + escapeHtml(radioId) + '</strong>' +
+        '<small>' + escapeHtml(radioLabel) + '</small></div>' +
+        '<div class="timeslot-field"><span>' + escapeHtml(secondLabel) + '</span>' +
+        '<strong class="' + (secondId === "—" ? "slot-empty" : "") + '">' + escapeHtml(secondId) + '</strong>' +
+        '<small>' + escapeHtml(secondName) + '</small></div>' +
+        '<div class="timeslot-card-foot"><span>' + escapeHtml(encrypted) + '</span><span>' +
+        escapeHtml(started) + '</span></div></article>';
+    }).join("");
+  }
+
+  async function loadTimeslots() {
+    try {
+      state.slots = await api("/api/slots");
+      renderTimeslots();
+    } catch (error) {
+      $("#timeslot-update-status").textContent = "Timeslot data unavailable";
+      $("#timeslot-grid").innerHTML = [1, 2, 3, 4].map(number =>
+        '<article class="timeslot-card idle"><div class="timeslot-card-head"><strong>TS' +
+        number + '</strong><span class="timeslot-status">NO DATA</span></div>' +
+        '<div class="timeslot-field"><span>RADIO ID / ISSI</span><strong class="slot-empty">—</strong>' +
+        '<small>Waiting for decoder metadata</small></div><div class="timeslot-field">' +
+        '<span>TALK GROUP / TGID</span><strong class="slot-empty">—</strong>' +
+        '<small>' + escapeHtml(error.message) + '</small></div>' +
+        '<div class="timeslot-card-foot"><span>NO DATA</span><span>—</span></div></article>'
+      ).join("");
+    }
   }
 
   async function loadOverview() {
@@ -418,7 +476,7 @@
     }
     $("#lock-status").previousElementSibling.className = "status-dot " +
       (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");
-    await loadLatestSignalling();
+    await Promise.all([loadLatestSignalling(), loadTimeslots()]);
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
     updateCallFilters();
