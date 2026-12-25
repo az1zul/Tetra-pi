@@ -92,6 +92,11 @@ unapply_telive_stereo2_patch() {
   python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" reverse "$TELIVE_DIR/telive.c"
 }
 
+unapply_telive_raw_recorder_patch() {
+  [ -f "$TELIVE_DIR/telive.c" ] || return 0
+  python3 "$ROOT_DIR/scripts/patch_telive_raw_recorder.py" reverse "$TELIVE_DIR/telive.c"
+}
+
 unapply_tetra_rtlsdr_waterfall_patch() {
   [ -f "$RTL_DIR/web_server.c" ] || return 0
   python3 "$ROOT_DIR/scripts/patch_tetra_rtlsdr_waterfall.py" reverse "$RTL_DIR/web_server.c"
@@ -112,6 +117,10 @@ apply_tetra_rtlsdr_waterfall_patch() {
 
 apply_telive_stereo2_patch() {
   python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" apply "$TELIVE_DIR/telive.c"
+}
+
+apply_telive_raw_recorder_patch() {
+  python3 "$ROOT_DIR/scripts/patch_telive_raw_recorder.py" apply "$TELIVE_DIR/telive.c"
 }
 
 apply_telive_compat_fix() {
@@ -158,6 +167,7 @@ unapply_osmo_tetra_timeslot_patch
 unapply_osmo_compat_fix
 unapply_telive_compat_fix
 unapply_telive_stereo2_patch
+unapply_telive_raw_recorder_patch
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
@@ -165,6 +175,7 @@ apply_osmo_compat_fix
 apply_osmo_tetra_timeslot_patch
 apply_telive_compat_fix
 apply_telive_stereo2_patch
+apply_telive_raw_recorder_patch
 apply_tetra_rtlsdr_waterfall_patch
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
