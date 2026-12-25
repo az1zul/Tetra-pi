@@ -52,12 +52,12 @@ jobs:
           import sys
           path = Path(sys.argv[1])
           source = path.read_text()
-          anchor = '#include "telive_receiver.h"\\n'
+          anchor = '#include "telive_receiver.h"\n'
           declarations = (
               anchor
-              + '\\n/* Forward declarations required by GCC 14 before their definitions below. */\\n'
-              + 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);\\n'
-              + 'int get_scan_range(char *list,int item);\\n'
+              + '\n/* Forward declarations required by GCC 14 before their definitions below. */\n'
+              + 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);\n'
+              + 'int get_scan_range(char *list,int item);\n'
           )
           if 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);' not in source:
               if anchor not in source:
