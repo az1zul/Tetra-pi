@@ -85,7 +85,9 @@ static void tetra_rec_maintenance(time_t now)
     int i;
     tetra_rec_reload(now);
     for (i=1;i<MAXUS;i++) {
-        if (tetra_rec_file[i] && now-tetra_rec_last_traffic[i]>=180)
+        if (tetra_rec_file[i] &&
+            (!tetra_rec_is_allowed(tetra_rec_gssi[i],now) ||
+             now-tetra_rec_last_traffic[i]>=180))
             tetra_rec_close(i);
     }
 }
