@@ -29,6 +29,21 @@ class ReceiverLineTests(unittest.TestCase):
 
 
 class ReceiverLogCollectorTests(unittest.TestCase):
+    def test_status_reports_receiver_log_availability(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "receiver.log"
+            initialize_database(database)
+
+            missing = get_receiver_status(database, log_file=log_file)
+            self.assertFalse(missing["source_log_available"])
+            self.assertEqual(missing["source_log_path"], str(log_file))
+
+            log_file.touch()
+            available = get_receiver_status(database, log_file=log_file)
+            self.assertTrue(available["source_log_available"])
+
     def test_collector_updates_recent_sync_and_crc_counters(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
