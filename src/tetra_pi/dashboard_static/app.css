@@ -104,6 +104,33 @@ button { cursor:pointer; }
 }
 .waterfall-state.connected { color:#8ce0b7; border-color:#285843; }
 .waterfall-state.disconnected { color:#ff9ca8; border-color:#5d303a; }
+.overview-grid.overview-service { grid-template-columns:minmax(0,1fr); }
+.waterfall-toolbar-status { display:flex; align-items:center; gap:9px; }
+.waterfall-view { height:240px; margin-top:5px; }
+.waterfall-frequency-axis {
+  display:flex; justify-content:space-between; gap:10px; padding:7px 3px 2px;
+  color:#8290a8; font:10px ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.waterfall-controls {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px;
+  margin-top:18px; padding-top:16px; border-top:1px solid rgba(48,57,75,.72);
+}
+.waterfall-control { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.waterfall-control > label, .waterfall-label-row label {
+  color:#9eabc2; font-size:10px; font-weight:700;
+}
+.waterfall-input-row { display:flex; align-items:center; gap:7px; }
+.waterfall-input-row input { width:100%; min-width:0; font-variant-numeric:tabular-nums; }
+.waterfall-label-row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.waterfall-label-row strong { color:#dce7fa; font:700 11px ui-monospace,SFMono-Regular,Consolas,monospace; }
+.waterfall-gain-control input[type=range] { width:100%; accent-color:#5b91ff; }
+.waterfall-gain-control > button { align-self:flex-start; }
+.waterfall-note {
+  margin-top:15px; padding:10px 12px; border:1px solid #3d3540;
+  background:#171720; border-radius:7px; color:#c0b7a6; font-size:10px; line-height:1.55;
+}
+.waterfall-note.warning { border-color:#634c2d; background:#211b13; color:#e1bf86; }
+.waterfall-note.error { border-color:#63333d; background:#23161c; color:#f0a3ad; }
 .service-list { display:flex; flex-direction:column; gap:0; }
 .service-row { display:flex; justify-content:space-between; align-items:center; padding:11px 0; border-bottom:1px solid rgba(48,57,75,.58); font-size:11px; }
 .service-row:last-child { border-bottom:0; }
@@ -231,6 +258,10 @@ tbody tr:last-child td { border-bottom:0; }
   .overview-grid { grid-template-columns:1fr; }
 }
 @media (max-width:700px) {
+  .waterfall-controls { grid-template-columns:1fr; }
+  .waterfall-view { height:190px; }
+  .waterfall-toolbar-status { align-items:flex-end; flex-direction:column; }
+  .waterfall-frequency-axis { font-size:9px; }
   .topbar { padding:0 13px; height:64px; }
   .brand-caption, .access-pill { display:none; }
   .header-right { gap:10px; }
