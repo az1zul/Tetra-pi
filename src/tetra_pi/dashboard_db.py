@@ -348,6 +348,8 @@ def validate_ttt_import(
     users = parse_ssi(ssi_text) if ssi_text is not None else None
     rec_gssis = parse_rec_gssi(rec_gssi_text) if rec_gssi_text is not None else None
     mcc_records = parse_mcc(mcc_text) if mcc_text is not None else None
+    if mcc_records is not None and not mcc_records:
+        raise ValueError("TETRA_mcc.txt mesti mengandungi sekurang-kurangnya satu rekod.")
     status_codes = parse_status_codes(status_codes_text) if status_codes_text is not None else None
     unknown_protocols = (
         parse_unknown_protocols(unknown_protocols_text)
