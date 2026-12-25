@@ -513,13 +513,24 @@
     const filtered = state.calls.filter(call =>
       (!group || call.gssi === group) && (!type || call.call_type === type)
     );
+    const ssiText = (id, label) => {
+      if (!id) return "—";
+      return label && label !== id ? id + " (" + label + ")" : id;
+    };
+    const carrierText = value => {
+      if (value === null || value === undefined || value === "") return "—";
+      const numeric = Number(value);
+      return Number.isFinite(numeric) && numeric > 1000000
+        ? (numeric / 1000000).toFixed(6) + " MHz"
+        : String(value);
+    };
     $("#calls-body").innerHTML = filtered.map(call =>
-      '<tr><td>' + escapeHtml(call.started_at || "—") + '</td><td>' + escapeHtml(call.main_carrier ?? "—") +
+      '<tr><td>' + escapeHtml(call.started_at || "—") + '</td><td>' + escapeHtml(carrierText(call.main_carrier)) +
       '</td><td>' + escapeHtml(call.carrier ?? "—") + '</td><td>' + escapeHtml(call.timeslot ?? "—") +
       '</td><td class="id-cell">' + escapeHtml(call.source_call_id ?? "—") + '</td><td>' +
       (call.priority ? '<span class="badge">P' + escapeHtml(call.priority) + '</span>' : "—") +
-      '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td class="id-cell">' + escapeHtml(call.raw_ssi_1 || "—") +
-      '</td><td class="id-cell">' + escapeHtml(call.raw_ssi_2 || "—") + '</td><td>' +
+      '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td class="id-cell">' + escapeHtml(ssiText(call.raw_ssi_1, call.raw_ssi_1_label)) +
+      '</td><td class="id-cell">' + escapeHtml(ssiText(call.raw_ssi_2, call.raw_ssi_2_label)) + '</td><td>' +
       escapeHtml(call.usage_id || "—") + '</td><td>' + escapeHtml(call.address_type || "—") +
       '</td><td>' + escapeHtml(call.receiver_id || "—") + '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>'
     ).join("");
