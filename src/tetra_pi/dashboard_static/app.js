@@ -558,7 +558,7 @@
     if (!info.running) return "Telive event collector tidak berjalan.";
     if (!info.log_exists) return "telive.log belum ditemui: " + info.log_file;
     return context === "calls"
-      ? "Parser Telive aktif dan membaca log. Menunggu event panggilan DSETUPDEC / DCONNECTDEC yang mempunyai CID."
+      ? "Parser Telive aktif dan membaca log. Menunggu event D-SETUP / D-CONNECT dengan CID atau RX + IDX."
       : "Telive log collector aktif; menunggu decoded signalling.";
   }
 
