@@ -7,7 +7,8 @@
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallMinDb: -100, waterfallMaxDb: -25,
-    editingUser: null, activeTab: "overview", toastTimer: null
+    editingUser: null, activeTab: "overview", toastTimer: null,
+    livePollTimer: null, framesLoading: false, latestSignallingLoading: false
   };
 
   function escapeHtml(value) {
@@ -44,6 +45,7 @@
   }
 
   function showLogin() {
+    stopLivePolling();
     state.authenticated = false;
     state.admin = false;
     $("#app-shell").classList.add("hidden");
@@ -179,9 +181,35 @@
 
   function openTab(tab) {
     state.activeTab = tab;
-    $$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === tab));
-    $$(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === "tab-" + tab));
+    $(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === tab));
+    $(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === "tab-" + tab));
     loadTab(tab).catch(error => showToast(error.message, true));
+    startLivePolling(tab);
+  }
+
+  function stopLivePolling() {
+    if (state.livePollTimer !== null) {
+      clearInterval(state.livePollTimer);
+      state.livePollTimer = null;
+    }
+  }
+
+  function startLivePolling(tab) {
+    stopLivePolling();
+    if (!state.authenticated) return;
+
+    const interval = tab === "frames" ? 3000 : tab === "overview" ? 5000 : 0;
+    if (!interval) return;
+
+    state.livePollTimer = setInterval(() => {
+      if (!state.authenticated || state.activeTab !== tab) return;
+      const task = tab === "frames" ? loadFrames() : loadLatestSignalling();
+      task.catch(error => {
+        if (!state.authenticated) return;
+        const status = tab === "frames" ? $("#frames-update-status") : $("#last-signalling-note");
+        if (status) status.textContent = "Update failed · " + error.message;
+      });
+    }, interval);
   }
 
   async function loadOverview() {
@@ -208,7 +236,7 @@
       : "Menunggu TETRA sync daripada receiver.log";
     $("#lock-status").previousElementSibling.className = "status-dot " +
       (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");
-    $("#active-calls").textContent = "—";
+    await loadLatestSignalling();
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
     updateCallFilters();
@@ -464,9 +492,59 @@
     $("#calls-empty").classList.toggle("hidden", filtered.length > 0);
   }
 
+  function frameIdentity(frame) {
+    if (!frame) return "";
+    return String(frame.id ?? [
+      frame.received_at, frame.frame_type, frame.message, frame.data
+    ].join("\u001f"));
+  }
+
+  async function loadLatestSignalling() {
+    if (state.latestSignallingLoading) return;
+    state.latestSignallingLoading = true;
+    try {
+      const frames = await api("/api/frames?limit=1");
+      const frame = frames[0];
+      const timeNode = $("#last-signalling-time");
+      const noteNode = $("#last-signalling-note");
+      if (!frame) {
+        timeNode.textContent = "NO DATA";
+        timeNode.removeAttribute("title");
+        noteNode.textContent = "Belum ada decoded signalling";
+        return;
+      }
+      const stamp = frameTimeParts(frame.received_at);
+      timeNode.textContent = stamp.time;
+      timeNode.title = stamp.tooltip;
+      noteNode.textContent = [frame.frame_type || "Signalling event", stamp.dateLabel]
+        .filter(Boolean).join(" · ");
+    } finally {
+      state.latestSignallingLoading = false;
+    }
+  }
+
   async function loadFrames() {
-    state.frames = await api("/api/frames?limit=500");
-    renderFrames();
+    if (state.framesLoading) return;
+    state.framesLoading = true;
+    const previousNewest = frameIdentity(state.frames[0]);
+    try {
+      state.frames = await api("/api/frames?limit=500");
+      renderFrames();
+
+      const newNewest = frameIdentity(state.frames[0]);
+      if (previousNewest && newNewest && previousNewest !== newNewest &&
+          $("#frame-autoscroll").checked) {
+        $("#frames-body").querySelector("tr:not(.date-divider)")
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      const updateState = $("#frames-update-status");
+      if (updateState) {
+        updateState.textContent = "Updated " + new Date().toLocaleTimeString("en-GB");
+      }
+    } finally {
+      state.framesLoading = false;
+    }
   }
 
   function frameTimeParts(timestamp) {
@@ -725,6 +803,12 @@
     $("#refresh-frames").addEventListener("click", () => loadFrames().catch(error => showToast(error.message, true)));
     $("#frame-filter").addEventListener("change", renderFrames);
     $("#frame-encrypted").addEventListener("change", renderFrames);
+    $("#frame-autoscroll").addEventListener("change", event => {
+      if (event.currentTarget.checked) {
+        $("#frames-body").querySelector("tr:not(.date-divider)")
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
     $("#refresh-log").addEventListener("click", () => loadLog().catch(error => showToast(error.message, true)));
     $("#log-select").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
     $("#log-lines").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
@@ -751,6 +835,7 @@
       if (session.authenticated) {
         showApp(session);
         await loadOverview();
+        startLivePolling("overview");
       } else showLogin();
     } catch (error) {
       showLogin();
