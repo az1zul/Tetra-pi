@@ -69,4 +69,8 @@ jobs:
           python3 scripts/patch_telive_stereo2.py apply "$TELIVE"
           python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
       - name: Compile patched Telive
-        run: make -C "$RUNNER_TEMP/telive-2" -j2
+        run: |
+          # The pinned upstream header relies on transitive time.h includes;
+          # make the CI translation unit self-contained without changing our patch.
+          sed -i '/#include <stdint.h>/a #include <time.h>' "$RUNNER_TEMP/telive-2/telive_receiver.h"
+          make -C "$RUNNER_TEMP/telive-2" -j2
