@@ -85,6 +85,10 @@ unapply_telive_compat_fix() {
      grep -Fq 'int get_scan_range(char *list,int item);'; then
     sed -i '/^int get_scan_range(char *list,int item);$/d' "$source_file"
   fi
+  if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
+     grep -Fq 'timeout_receivers();'; then
+    sed -i 's/timeout_receivers();/timeout_receivers(grxml_url);/' "$source_file"
+  fi
 }
 
 unapply_telive_stereo2_patch() {
@@ -134,6 +138,12 @@ int get_scan_range(char *list,int item);' "$source_file"
   fi
   if ! grep -Fq 'int get_scan_range(char *list,int item);' "$source_file"; then
     echo "Tidak berjaya memasukkan prototype fungsi Telive dalam $source_file" >&2
+    exit 1
+  fi
+  if grep -Fq 'timeout_receivers(grxml_url);' "$source_file"; then
+    sed -i 's/timeout_receivers(grxml_url);/timeout_receivers();/' "$source_file"
+  elif ! grep -Fq 'timeout_receivers();' "$source_file"; then
+    echo "Tidak jumpa panggilan timeout_receivers() yang dijangka dalam $source_file" >&2
     exit 1
   fi
 }
