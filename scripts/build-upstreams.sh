@@ -201,7 +201,7 @@ install -m 0755 "$OSMO_DIR/src/tetra-rx" /usr/local/bin/tetra-rx
   echo "osmo-tetra timeslot metadata patch: 1"
   printf 'telive-2: '
   git -C "$TELIVE_DIR" rev-parse HEAD
-  printf 'tetra-pi telive stereo2 patch: 1\\n'
+  printf 'tetra-pi telive stereo2 patch: 1\n'
 } > "$BASE_DIR/UPSTREAM-VERSIONS.txt"
 
 printf '\nBuild selesai. Binary dipasang:\n'
