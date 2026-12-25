@@ -550,7 +550,7 @@ def remove_group(payload: GroupDelete, request: Request) -> dict[str, bool]:
 @app.post("/api/groups/{gssi}/record")
 def toggle_recording(
     gssi: str, payload: RecordingSelection, request: Request
-) -> dict[str, bool]:
+) -> dict[str, str | bool]:
     _require_lan_admin(request)
     if not gssi.isdigit():
         raise HTTPException(status_code=422, detail="GSSI mesti nombor.")
