@@ -213,16 +213,24 @@ def transform(source: str, *, reverse: bool = False) -> str:
     pairs = list(reversed(PATCHES)) if reverse else PATCHES
     updated = source
     for index, (old,new) in enumerate(pairs,start=1):
-        original,target = (new,old) if reverse else (old,new)
-        if target in updated:
-            continue
-        if updated.count(original)!=1:
-            action = "reverse" if reverse else "apply"
-            raise ValueError(
-                f"Telive source change {index}: expected one upstream fragment; "
-                f"cannot {action} safely."
-            )
-        updated = updated.replace(original,target,1)
+        if reverse:
+            if new in updated:
+                if updated.count(new) != 1:
+                    raise ValueError(f"Telive source change {index}: patched fragment is ambiguous.")
+                updated = updated.replace(new,old,1)
+            elif old in updated:
+                continue
+            else:
+                raise ValueError(f"Telive source change {index}: neither patched nor original fragment was found.")
+        else:
+            if new in updated:
+                continue
+            if updated.count(old) != 1:
+                raise ValueError(
+                    f"Telive source change {index}: expected one upstream fragment; "
+                    "cannot apply safely."
+                )
+            updated = updated.replace(old,new,1)
     return updated
 
 
