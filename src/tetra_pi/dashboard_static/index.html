@@ -169,7 +169,16 @@
             <div class="toolbar-controls">
               <input id="group-search" class="search-input" placeholder="Filter GSSI / label">
               <button class="quiet-button" id="import-ttt-button">Import TTT</button>
-              <button class="quiet-button" id="export-ttt-button">Export TTT</button>
+              <select id="export-ttt-file" aria-label="Select TTT file to export">
+                <option value="TETRA_GSSI.txt">GSSI</option>
+                <option value="TETRA_SSI.txt">SSI</option>
+                <option value="TETRA_rec_gssi.txt">REC GSSI</option>
+                <option value="TETRA_mcc.txt">MCC</option>
+                <option value="TETRA_status_codes.txt">Status codes</option>
+                <option value="TETRA_sds_unknown_protocol.txt">SDS protocol</option>
+              </select>
+              <button class="quiet-button" id="export-ttt-button">Export selected</button>
+              <button class="quiet-button" id="export-ttt-all-button">Export All (ZIP)</button>
               <button class="primary" id="add-group-button">+ Add group</button>
             </div>
           </div>
@@ -192,15 +201,22 @@
           </form>
         </div>
         <div id="ttt-import-panel" class="panel editor hidden">
-          <div class="panel-heading"><div><h2>Import TTT files</h2><p class="muted small">Pilih fail pada komputer. Fail asal tidak dihantar ke GitHub.</p></div><button id="close-import-panel" class="quiet-button">Close</button></div>
+          <div class="panel-heading"><div><h2>Import TTT files</h2><p class="muted small">Pilih satu fail atau beberapa fail serentak. Kandungan kekal pada Pi dan tidak dihantar ke GitHub.</p></div><button id="close-import-panel" class="quiet-button">Close</button></div>
           <div class="import-grid">
             <label>TETRA_GSSI.txt<input id="import-gssi" type="file" accept=".txt"></label>
             <label>TETRA_SSI.txt<input id="import-ssi" type="file" accept=".txt"></label>
             <label>TETRA_rec_gssi.txt<input id="import-rec" type="file" accept=".txt"></label>
+            <label>TETRA_mcc.txt<input id="import-mcc" type="file" accept=".txt"></label>
+            <label>TETRA_status_codes.txt<input id="import-status" type="file" accept=".txt"></label>
+            <label>TETRA_sds_unknown_protocol.txt<input id="import-sds" type="file" accept=".txt"></label>
           </div>
-          <p class="muted small">Data akan disahkan dahulu, kemudian digabung ke SQLite. Rekod yang tidak ada dalam fail import tidak dipadam secara automatik.</p>
-          <button id="run-import" class="primary">Validate & import</button>
-          <span id="import-message" class="muted small"></span>
+          <p class="muted small">GSSI/SSI digabung atau dikemas kini. REC, MCC, Status Codes dan SDS Protocol menggantikan senarai masing-masing apabila fail itu dipilih. Semua fail disahkan dahulu, kemudian perubahan disimpan dalam satu transaksi SQLite.</p>
+          <p class="muted small">TETRA_nowplaying.txt ialah status runtime read-only dan tidak diimport atau dieksport sebagai data konfigurasi.</p>
+          <div class="toolbar-controls">
+            <button id="preview-import" class="quiet-button">Validate & preview</button>
+            <button id="run-import" class="primary" disabled>Import validated files</button>
+          </div>
+          <span id="import-message" class="muted small">Belum ada fail disahkan.</span>
         </div>
       </section>
 
