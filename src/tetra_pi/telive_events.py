@@ -272,9 +272,6 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             release_ssi = _normalise_numeric_id(
                 event.fields.get("SSI") or event.fields.get("SSI2")
             )
-            release_timeslot = _normalise_numeric_id(event.fields.get("TN"))
-            if release_timeslot is not None and int(release_timeslot) not in (1, 2, 3, 4):
-                release_timeslot = None
             mcc = _network_code_decimal(event.fields.get("MCC"))
             mnc = _network_code_decimal(event.fields.get("MNC"))
             if mcc is None or mnc is None:
@@ -289,13 +286,12 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                       AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
                       AND (? IS NULL OR mcc=?)
                       AND (? IS NULL OR mnc=?)
-                      AND (? IS NULL OR timeslot=?)
                     ORDER BY started_at DESC
                     LIMIT 2
                     """,
                     (
                         receiver_id, release_ssi, release_ssi, release_ssi,
-                        mcc, mcc, mnc, mnc, release_timeslot, release_timeslot,
+                        mcc, mcc, mnc, mnc,
                     ),
                 ).fetchall()
                 if len(matches) == 1:
