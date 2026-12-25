@@ -339,7 +339,11 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     receiver_id = _normalise_numeric_id(event.fields.get("RX"))
     usage_id = _normalise_numeric_id(event.fields.get("IDX"))
     address_type = _normalise_numeric_id(event.fields.get("IDT"))
-    main_carrier = _latest_downlink_frequency(connection)
+    event_dlf = event.fields.get("DLF")
+    main_carrier = (
+        int(event_dlf) if event_dlf and event_dlf.isdigit()
+        else _latest_downlink_frequency(connection)
+    )
     priority = _normalise_numeric_id(
         event.fields.get("PRIO") or event.fields.get("PRIORITY")
     ) or "0"
@@ -421,8 +425,79 @@ def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
             event_key TEXT PRIMARY KEY,
             processed_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS telive_call_backfill_state (
+            log_path TEXT PRIMARY KEY,
+            completed_at TEXT NOT NULL
+        );
         """
     )
+
+
+def _backfill_calls_from_frames(
+    connection: sqlite3.Connection,
+    log_path: str,
+) -> int:
+    """Rebuild missing call rows once from frames already collected by older code."""
+    completed = connection.execute(
+        "SELECT 1 FROM telive_call_backfill_state WHERE log_path=?",
+        (log_path,),
+    ).fetchone()
+    if completed is not None:
+        return 0
+
+    existing_calls = connection.execute(
+        "SELECT COUNT(*) FROM calls"
+    ).fetchone()[0]
+    rebuilt = 0
+    if existing_calls == 0:
+        rows = connection.execute(
+            """
+            SELECT received_at, frame_type, data, message
+            FROM decoded_frames ORDER BY id
+            """
+        ).fetchall()
+        network_mcc: str | None = None
+        network_mnc: str | None = None
+        downlink_frequency: str | None = None
+        for row in rows:
+            frame_type = row["frame_type"] or ""
+            try:
+                fields = json.loads(row["data"] or "{}")
+            except (TypeError, json.JSONDecodeError):
+                fields = {}
+
+            if frame_type in {"NETINFO", "NETINFO1"}:
+                network_mcc = fields.get("MCC") or network_mcc
+                network_mnc = fields.get("MNC") or network_mnc
+            if fields.get("DLF") and str(fields["DLF"]).isdigit():
+                downlink_frequency = str(fields["DLF"])
+
+            if frame_type not in _CALL_STATES:
+                continue
+            event_fields = dict(fields)
+            if network_mcc:
+                event_fields.setdefault("MCC", network_mcc)
+            if network_mnc:
+                event_fields.setdefault("MNC", network_mnc)
+            if downlink_frequency:
+                event_fields.setdefault("DLF", downlink_frequency)
+            event = TeliveEvent(
+                received_at=row["received_at"],
+                function=frame_type,
+                fields={str(key): str(value) for key, value in event_fields.items()},
+                raw=row["message"] or "",
+            )
+            _update_call(connection, event)
+            rebuilt += 1
+
+    connection.execute(
+        """
+        INSERT INTO telive_call_backfill_state(log_path, completed_at)
+        VALUES (?, ?)
+        """,
+        (log_path, datetime.now().isoformat(timespec="seconds")),
+    )
+    return rebuilt
 
 
 class TeliveLogCollector:
@@ -479,6 +554,7 @@ class TeliveLogCollector:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA busy_timeout=10000")
             _ensure_collector_tables(connection)
+            _backfill_calls_from_frames(connection, log_path)
             state = connection.execute(
                 "SELECT inode, byte_offset FROM telive_collector_state WHERE log_path=?",
                 (log_path,),
