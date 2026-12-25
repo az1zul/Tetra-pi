@@ -8,7 +8,8 @@
     frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallMinDb: -100, waterfallMaxDb: -25,
     editingUser: null, activeTab: "overview", toastTimer: null,
-    livePollTimer: null, framesLoading: false, latestSignallingLoading: false
+    livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
+    callsLoading: false
   };
 
   function escapeHtml(value) {
@@ -198,15 +199,17 @@
     stopLivePolling();
     if (!state.authenticated) return;
 
-    const interval = tab === "frames" ? 3000 : tab === "overview" ? 5000 : 0;
+    const interval = tab === "frames" || tab === "calls" ? 3000 : tab === "overview" ? 5000 : 0;
     if (!interval) return;
 
     state.livePollTimer = setInterval(() => {
       if (!state.authenticated || state.activeTab !== tab) return;
-      const task = tab === "frames" ? loadFrames() : loadLatestSignalling();
+      const task = tab === "frames" ? loadFrames() :
+        tab === "calls" ? loadCalls() : loadLatestSignalling();
       task.catch(error => {
         if (!state.authenticated) return;
-        const status = tab === "frames" ? $("#frames-update-status") : $("#last-signalling-note");
+        const status = tab === "frames" ? $("#frames-update-status") :
+          tab === "calls" ? $("#calls-update-status") : $("#last-signalling-note");
         if (status) status.textContent = "Update failed · " + error.message;
       });
     }, interval);
@@ -228,12 +231,20 @@
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
     const receiverMonitor = data.receiver || {};
-    const lockStatus = receiverMonitor.lock_status || "NO DATA";
+    const lockStatus = receiverMonitor.source_log_available === false
+      ? "NO LOG" : receiverMonitor.lock_status || "NO DATA";
     $("#lock-status").textContent = lockStatus;
-    $("#lock-note").textContent = receiverMonitor.last_sync_at
-      ? "Last sync " + receiverMonitor.last_sync_at + " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s · CRC OK " +
-        (receiverMonitor.crc_ok_count ?? 0) + " / ERR " + (receiverMonitor.crc_error_count ?? 0)
-      : "Menunggu TETRA sync daripada receiver.log";
+    if (receiverMonitor.source_log_available === false) {
+      $("#lock-note").textContent = "Log receiver tidak ditemui: " +
+        (receiverMonitor.source_log_path || "/var/lib/tetra-pi/receiver.log") +
+        " · semak stderr_log_file pada pipeline tetra-rx.";
+    } else if (receiverMonitor.last_sync_at) {
+      $("#lock-note").textContent = "Last sync " + receiverMonitor.last_sync_at +
+        " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s · CRC OK " +
+        (receiverMonitor.crc_ok_count ?? 0) + " / ERR " + (receiverMonitor.crc_error_count ?? 0);
+    } else {
+      $("#lock-note").textContent = "Log tersedia; menunggu TMB-SAP SYNC / BSCH SYNC daripada tetra-rx.";
+    }
     $("#lock-status").previousElementSibling.className = "status-dot " +
       (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");
     await loadLatestSignalling();
@@ -468,9 +479,32 @@
     select.value = current;
   }
 
+  function teliveCollectorMessage(context = "signalling") {
+    const info = state.overview?.collectors?.telive;
+    if (!info) return context === "calls"
+      ? "Belum ada rekod panggilan dalam pangkalan data dashboard."
+      : "Belum ada decoded signalling.";
+    if (!info.enabled) return "Telive event collector dinyahaktifkan.";
+    if (!info.running) return "Telive event collector tidak berjalan.";
+    if (!info.log_exists) return "telive.log belum ditemui: " + info.log_file;
+    return context === "calls"
+      ? "Parser Telive aktif dan membaca log. Menunggu event panggilan DSETUPDEC / DCONNECTDEC yang mempunyai CID."
+      : "Telive log collector aktif; menunggu decoded signalling.";
+  }
+
   async function loadCalls() {
-    state.calls = await api("/api/calls?limit=500");
-    renderCalls();
+    if (state.callsLoading) return;
+    state.callsLoading = true;
+    try {
+      state.calls = await api("/api/calls?limit=500");
+      renderCalls();
+      const updateState = $("#calls-update-status");
+      if (updateState) {
+        updateState.textContent = "Updated " + new Date().toLocaleTimeString("en-GB");
+      }
+    } finally {
+      state.callsLoading = false;
+    }
   }
 
   function renderCalls() {
@@ -489,7 +523,13 @@
       escapeHtml(call.usage_id || "—") + '</td><td>' + escapeHtml(call.address_type || "—") +
       '</td><td>' + escapeHtml(call.receiver_id || "—") + '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>'
     ).join("");
-    $("#calls-empty").classList.toggle("hidden", filtered.length > 0);
+    const emptyNode = $("#calls-empty");
+    if (!filtered.length) {
+      emptyNode.textContent = state.calls.length
+        ? "Tiada panggilan sepadan dengan filter yang dipilih."
+        : teliveCollectorMessage("calls");
+    }
+    emptyNode.classList.toggle("hidden", filtered.length > 0);
   }
 
   function frameIdentity(frame) {
@@ -510,7 +550,7 @@
       if (!frame) {
         timeNode.textContent = "NO DATA";
         timeNode.removeAttribute("title");
-        noteNode.textContent = "Belum ada decoded signalling";
+        noteNode.textContent = teliveCollectorMessage("signalling");
         return;
       }
       const stamp = frameTimeParts(frame.received_at);
