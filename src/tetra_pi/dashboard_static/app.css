@@ -151,6 +151,21 @@ thead th {
 tbody td { padding:11px; border-bottom:1px solid rgba(42,51,68,.65); color:#d2daea; white-space:nowrap; }
 tbody tr:hover { background:rgba(80,123,196,.07); }
 tbody tr:last-child td { border-bottom:0; }
+.date-divider td {
+  padding:7px 11px;
+  background:#111827;
+  color:#91a4c5;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.1em;
+  border-bottom:1px solid #303849;
+}
+.frame-time {
+  font-variant-numeric:tabular-nums;
+  cursor:help;
+  text-decoration:underline dotted rgba(145,164,197,.55);
+  text-underline-offset:3px;
+}
 .id-cell { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; color:#a9c4f8; font-weight:700; }
 .badge { display:inline-flex; align-items:center; border:1px solid #364359; background:#192235; color:#b6c7e6; border-radius:999px; padding:3px 7px; font-size:9px; font-weight:800; }
 .badge.green { color:#78d9ad; border-color:#265444; background:#12251f; }
