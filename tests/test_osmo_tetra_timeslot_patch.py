@@ -86,13 +86,13 @@ class OsmoTetraTimeslotPatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = self.make_upstream_tree(root)
-            source.write_text(
-                source.read_text(encoding="utf-8").replace(
-                    "tetra_get_cmce_pdut_name(req_type, 0)",
-                    "tetra_get_cmce_pdut_name_new(req_type, 0)",
-                ),
-                encoding="utf-8",
+            original = source.read_text(encoding="utf-8")
+            expected_fragment = self.patch_module.PATCHES["tetra_upper_mac.c"][0][0]
+            changed = original.replace(
+                expected_fragment, "unexpected upstream CMCE event formatter"
             )
+            self.assertNotEqual(changed, original)
+            source.write_text(changed, encoding="utf-8")
             before = {
                 relative: (root / relative).read_text(encoding="utf-8")
                 for relative in self.patch_module.PATCHES
