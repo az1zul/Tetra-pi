@@ -175,7 +175,7 @@ def _insert_frame(connection: sqlite3.Connection, event: TeliveEvent, event_key:
         key: event.fields[key]
         for key in (
             "IDT", "SSI", "SSI2", "IDX", "ENCR", "RX", "CID",
-            "TXGRANT", "MCC", "MNC", "LA", "DLF", "ULF",
+            "TXGRANT", "TN", "MCC", "MNC", "LA", "DLF", "ULF",
         )
         if key in event.fields
     }
@@ -272,6 +272,9 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             release_ssi = _normalise_numeric_id(
                 event.fields.get("SSI") or event.fields.get("SSI2")
             )
+            release_timeslot = _normalise_numeric_id(event.fields.get("TN"))
+            if release_timeslot is not None and int(release_timeslot) not in (1, 2, 3, 4):
+                release_timeslot = None
             mcc = _network_code_decimal(event.fields.get("MCC"))
             mnc = _network_code_decimal(event.fields.get("MNC"))
             if mcc is None or mnc is None:
@@ -286,12 +289,13 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                       AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
                       AND (? IS NULL OR mcc=?)
                       AND (? IS NULL OR mnc=?)
+                      AND (? IS NULL OR timeslot=?)
                     ORDER BY started_at DESC
                     LIMIT 2
                     """,
                     (
                         receiver_id, release_ssi, release_ssi, release_ssi,
-                        mcc, mcc, mnc, mnc,
+                        mcc, mcc, mnc, mnc, release_timeslot, release_timeslot,
                     ),
                 ).fetchall()
                 if len(matches) == 1:
@@ -344,6 +348,9 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     receiver_id = _normalise_numeric_id(event.fields.get("RX"))
     usage_id = _normalise_numeric_id(event.fields.get("IDX"))
     address_type = _normalise_numeric_id(event.fields.get("IDT"))
+    timeslot = _normalise_numeric_id(event.fields.get("TN"))
+    if timeslot is not None and int(timeslot) not in (1, 2, 3, 4):
+        timeslot = None
     event_dlf = event.fields.get("DLF")
     main_carrier = (
         int(event_dlf) if event_dlf and event_dlf.isdigit()
@@ -365,6 +372,7 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 receiver_id=COALESCE(?, receiver_id),
                 usage_id=COALESCE(?, usage_id),
                 address_type=COALESCE(?, address_type),
+                timeslot=COALESCE(?, timeslot),
                 raw_ssi_1=COALESCE(?, raw_ssi_1),
                 raw_ssi_2=COALESCE(?, raw_ssi_2),
                 gssi=COALESCE(?, gssi),
@@ -377,7 +385,7 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             """,
             (
                 state, state, int(event.encrypted), receiver_id, usage_id,
-                address_type, raw_ssi_1, raw_ssi_2, gssi, mcc, mnc,
+                address_type, timeslot, raw_ssi_1, raw_ssi_2, gssi, mcc, mnc,
                 main_carrier, call_type, int(priority), active["id"],
             ),
         )
@@ -387,9 +395,9 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             INSERT INTO calls(
                 source_call_id, call_type, started_at, encrypted, state,
                 receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2,
-                gssi, mcc, mnc, main_carrier, priority
+                gssi, mcc, mnc, timeslot, main_carrier, priority
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_call_id, started_at) DO UPDATE SET
                 call_type=CASE
                     WHEN excluded.call_type='group' THEN 'group'
@@ -405,13 +413,14 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 gssi=COALESCE(excluded.gssi, calls.gssi),
                 mcc=COALESCE(excluded.mcc, calls.mcc),
                 mnc=COALESCE(excluded.mnc, calls.mnc),
+                timeslot=COALESCE(excluded.timeslot, calls.timeslot),
                 main_carrier=COALESCE(excluded.main_carrier, calls.main_carrier),
                 priority=MAX(calls.priority, excluded.priority)
             """,
             (
                 call_id, call_type, event.received_at, int(event.encrypted), state,
                 receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2,
-                gssi, mcc, mnc, main_carrier, int(priority),
+                gssi, mcc, mnc, timeslot, main_carrier, int(priority),
             ),
         )
 
