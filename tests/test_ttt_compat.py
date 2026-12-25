@@ -99,20 +99,20 @@ class TTTCompatibilityTests(unittest.TestCase):
         ]
         self.assertEqual(
             export_mcc(mcc),
-            "340;Martinique (French Department of)\\n"
-            "340;Guadeloupe (French Department of)\\n"
-            "502;Malaysia\\n",
+            "340;Martinique (French Department of)\n"
+            "340;Guadeloupe (French Department of)\n"
+            "502;Malaysia\n",
         )
         statuses = [StatusCodeRecord("123", "4", "56789", "Status message")]
         self.assertEqual(
-            export_status_codes(statuses), "123;4;56789;Status message\\n"
+            export_status_codes(statuses), "123;4;56789;Status message\n"
         )
         protocols = [
             UnknownProtocolRecord("123", "4", "User_Defined_192", "e0,r0")
         ]
         self.assertEqual(
             export_unknown_protocols(protocols),
-            "123;4;User_Defined_192;e0,r0\\n",
+            "123;4;User_Defined_192;e0,r0\n",
         )
 
     def test_status_and_unknown_protocol_files_allow_documented_comments(self):
