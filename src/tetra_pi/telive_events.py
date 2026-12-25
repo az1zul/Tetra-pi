@@ -310,7 +310,7 @@ def _find_active_usage(
         SELECT * FROM calls
         WHERE receiver_id=? AND usage_id=?
           AND state IN ('setup','connected','active')
-          AND (? IS NULL OR timeslot=?)
+          AND (? IS NULL OR timeslot=? OR timeslot IS NULL)
         ORDER BY started_at DESC LIMIT 2
         """,
         (receiver_id,usage_id,timeslot,timeslot),
@@ -331,7 +331,7 @@ def _find_active_group_on_slot(
         """
         SELECT * FROM calls
         WHERE receiver_id=?
-          AND (? IS NULL OR timeslot=?)
+          AND (? IS NULL OR timeslot=? OR timeslot IS NULL)
           AND state IN ('setup','connected','active')
           AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
         ORDER BY started_at DESC LIMIT 2
@@ -423,7 +423,7 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 SELECT * FROM calls
                 WHERE receiver_id=? AND call_identifier=?
                   AND state IN ('setup','connected','active')
-                  AND (? IS NULL OR timeslot=?)
+                  AND (? IS NULL OR timeslot=? OR timeslot IS NULL)
                 ORDER BY started_at DESC LIMIT 2
                 """,
                 (receiver_id,call_identifier,timeslot,timeslot),
@@ -467,7 +467,11 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             call_identifier and active["call_identifier"]
             and str(call_identifier)!=str(active["call_identifier"])
         )
-        if cid_changed or gap > _CALL_REUSE_GAP_SECONDS:
+        same_known_cid = bool(
+            call_identifier and active["call_identifier"]
+            and str(call_identifier) == str(active["call_identifier"])
+        )
+        if cid_changed or (gap > _CALL_REUSE_GAP_SECONDS and not same_known_cid):
             _mark_call_stale(
                 connection,active,
                 reason="call-identifier-reused" if cid_changed else "usage-marker-reused",
