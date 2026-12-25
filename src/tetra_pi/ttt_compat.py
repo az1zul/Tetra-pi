@@ -344,7 +344,13 @@ def export_status_codes(records: Iterable[StatusCodeRecord]) -> str:
         if not record.message or ";" in record.message or "\n" in record.message or "\r" in record.message:
             raise TTTFormatError("TETRA_status_codes.txt: message is empty or contains an invalid delimiter.")
         rows.append(f"{record.mcc};{record.mnc};{record.status_code};{record.message}")
-    return "\n".join(rows) + ("\n" if rows else "")
+    header = (
+        "# Define a message for status codes\n"
+        "#\n"
+        "#  MCC;MNC;status_code;message\n"
+        "#\n"
+    )
+    return header + "\n".join(rows) + ("\n" if rows else "")
 
 
 def export_unknown_protocols(records: Iterable[UnknownProtocolRecord]) -> str:
@@ -364,4 +370,12 @@ def export_unknown_protocols(records: Iterable[UnknownProtocolRecord]) -> str:
         rows.append(
             f"{record.mcc};{record.mnc};{record.protocol_id};{record.binary_parameters}"
         )
-    return "\n".join(rows) + ("\n" if rows else "")
+    header = (
+        "# Define a offset to start converting to text\n"
+        "#\n"
+        "#  For unknown SDS UDT-4 protocols (e.g.User_Defined_xxx or Reserved_xxx)\n"
+        "#\n"
+        "#  MCC;MNC;procotolID;bin_parameters\n"
+        "#\n"
+    )
+    return header + "\n".join(rows) + ("\n" if rows else "")
