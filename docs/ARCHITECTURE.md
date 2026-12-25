@@ -39,6 +39,35 @@ The sample configuration lists the Telive pseudo-terminal pipeline before the re
 - GNU Radio 3.10 headless flowgraphs from https://github.com/sq5bpf/telive-2 remain a fallback if the C frontend is unsuitable on the target Pi.
 - The current helper builds the C frontend and decoder as external tools and records their source revisions.
 
+## RF Waterfall and shared-tuner controls
+
+The optional dashboard Waterfall is generated inside `tetra-rtlsdr` from the
+same pre-demodulation complex IQ blocks that feed the TETRA decoder. It does not
+open a second RTL-SDR device or copy the IQ stream into a Python FFT worker.
+The web waterfall is a separate branch of the receiver graph.
+
+The Tetra-pi upstream patch changes the FFT to 512 bins, limits updates to
+approximately five frames per second at the default 1.8 MS/s capture rate, and
+starts with the FFT branch disabled. The dashboard proxies the embedded
+receiver API through FastAPI; the embedded HTTP server is bound to loopback and
+is not exposed directly to the LAN. The dashboard requires a valid session to
+view the waterfall and LAN-admin access to toggle FFT, retune frequency, adjust
+gain or change PPM.
+
+Disabling the waterfall skips periodogram/FFT work and stops the browser SSE
+stream while leaving the SDR capture, TETRA demodulator, decoder, audio and
+Icecast paths running. The small fixed FFT state remains allocated by the
+receiver. Frequency and PPM settings apply to the shared tuner and therefore
+also affect the decoder; tuning may cause temporary loss of synchronization or
+audio while the receiver reacquires the signal. Frequency retuning is blocked
+in multi-channel mode.
+
+`scripts/build-upstreams.sh` reverses any previous Tetra-pi waterfall patch,
+updates upstream sources, reapplies the current patch and rebuilds
+`tetra-rtlsdr`. Rebuild the upstream binary after changing the patch; copying
+only the dashboard files does not add runtime FFT or PPM support to an existing
+receiver binary.
+
 ## Telive and speech codec
 
 Telive runs inside a managed pseudo-terminal because its upstream interface is ncurses-based. Tetra-pi installs a `tplay` replacement that receives ACELP bytes on stdin and invokes the upstream `cdecoder` / `sdecoder` binaries. The speech codec is installed separately by the operator; it is not bundled here.
