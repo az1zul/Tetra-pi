@@ -97,6 +97,15 @@ unapply_tetra_rtlsdr_waterfall_patch() {
   python3 "$ROOT_DIR/scripts/patch_tetra_rtlsdr_waterfall.py" reverse "$RTL_DIR/web_server.c"
 }
 
+unapply_osmo_tetra_timeslot_patch() {
+  [ -f "$OSMO_DIR/src/tetra_upper_mac.c" ] || return 0
+  python3 "$ROOT_DIR/scripts/patch_osmo_tetra_timeslot.py" reverse "$OSMO_DIR/src/tetra_upper_mac.c"
+}
+
+apply_osmo_tetra_timeslot_patch() {
+  python3 "$ROOT_DIR/scripts/patch_osmo_tetra_timeslot.py" apply "$OSMO_DIR/src/tetra_upper_mac.c"
+}
+
 apply_tetra_rtlsdr_waterfall_patch() {
   python3 "$ROOT_DIR/scripts/patch_tetra_rtlsdr_waterfall.py" apply "$RTL_DIR/web_server.c"
 }
@@ -145,6 +154,7 @@ apply_osmo_compat_fix() {
   fi
 }
 unapply_tetra_rtlsdr_waterfall_patch
+unapply_osmo_tetra_timeslot_patch
 unapply_osmo_compat_fix
 unapply_telive_compat_fix
 unapply_telive_stereo2_patch
@@ -152,6 +162,7 @@ clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
 apply_osmo_compat_fix
+apply_osmo_tetra_timeslot_patch
 apply_telive_compat_fix
 apply_telive_stereo2_patch
 apply_tetra_rtlsdr_waterfall_patch
@@ -187,6 +198,7 @@ install -m 0755 "$OSMO_DIR/src/tetra-rx" /usr/local/bin/tetra-rx
   git -C "$RTL_DIR" rev-parse HEAD
   printf 'osmo-tetra-sq5bpf-2: '
   git -C "$OSMO_DIR" rev-parse HEAD
+  echo "osmo-tetra timeslot metadata patch: 1"
   printf 'telive-2: '
   git -C "$TELIVE_DIR" rev-parse HEAD
   printf 'tetra-pi telive stereo2 patch: 1\\n'
