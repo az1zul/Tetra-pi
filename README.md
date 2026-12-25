@@ -110,7 +110,8 @@ The current branch includes the SQLite identity database, validated multi-file
 TTT import with preview, single-file export and full ZIP backup, a responsive
 tabbed UI, LAN-only identity and REC editing, dashboard login, remote read-only
 sessions, archived-log retention, receiver SYNC/CRC parsing, Telive signalling-
-log collection, and a dedicated RF Waterfall tab.
+log collection, a dedicated RF Waterfall tab, and four live TS1–TS4 Overview
+cards with ISSI/GSSI labels resolved from the TTT identity database.
 
 The Waterfall uses the same RTL-SDR IQ stream as the TETRA decoder. Its FFT
 branch is disabled by default and can be enabled from the dashboard; the current
@@ -121,9 +122,11 @@ frequency or PPM affects the shared receiver and can temporarily interrupt TETRA
 synchronization and audio. The full upstream patch is applied when
 `scripts/build-upstreams.sh` rebuilds `tetra-rtlsdr`.
 
-The dashboard and upstream waterfall patch are still a development feature that
-must be deployed and verified on the target Pi. The Calls tab intentionally shows
-raw SSI/usage fields rather than guessing caller/called roles. The REC list is
+The dashboard, waterfall and timeslot metadata patches are still a
+development feature that must be deployed and verified on the target Pi. The
+timeslot number is taken from the decoder's TDMA timestamp (TN 1–4); it is not
+derived from the usage index (IDX). The Calls tab intentionally shows raw
+SSI/usage fields rather than guessing caller/called roles. The REC list is
 persisted and TTT-compatible, but the selected-GSSI MP3 recording writer is not
 yet implemented or verified. Cloudflare Tunnel/Access must be configured
 separately.
