@@ -51,8 +51,24 @@ class TeliveEvent:
 
     @property
     def call_id(self) -> str | None:
+        """Return Telive CID, or a safe per-receiver usage key when CID is absent."""
         value = self.fields.get("CID")
-        return value if value and value.isdigit() else None
+        if value and value.isdigit() and int(value) > 0:
+            return str(int(value))
+
+        if self.function not in _CALL_STATES:
+            return None
+        receiver = self.fields.get("RX")
+        usage = self.fields.get("IDX")
+        if (
+            receiver and receiver.isdigit()
+            and usage and usage.isdigit()
+            and int(usage) > 0
+        ):
+            return f"RX{int(receiver)}-IDX{int(usage)}"
+        # Telive may emit D-RELEASE with IDX:000 and no CID. That event
+        # cannot safely be tied to one of several calls on the same SSI.
+        return None
 
     @property
     def encrypted(self) -> bool:
@@ -86,14 +102,57 @@ def parse_telive_log_line(line: str) -> TeliveEvent | None:
     return TeliveEvent(received_at=received, function=function, fields=fields, raw=body)
 
 
-def _mcc_decimal(fields: dict[str, str]) -> str | None:
-    value = fields.get("MCC")
+def _network_code_decimal(value: str | None) -> str | None:
     if not value:
         return None
     try:
-        # Telive formats MCC/MNC values as hexadecimal in FREQINFO messages.
+        # Telive writes network MCC/MNC values as hexadecimal.
         return str(int(value, 16))
     except ValueError:
+        return None
+
+
+def _mcc_decimal(fields: dict[str, str]) -> str | None:
+    return _network_code_decimal(fields.get("MCC"))
+
+
+def _latest_network_context(
+    connection: sqlite3.Connection,
+) -> tuple[str | None, str | None]:
+    row = connection.execute(
+        """
+        SELECT data FROM decoded_frames
+        WHERE frame_type IN ('NETINFO', 'NETINFO1')
+        ORDER BY id DESC LIMIT 1
+        """
+    ).fetchone()
+    if row is None:
+        return None, None
+    try:
+        fields = json.loads(row[0] or "{}")
+    except (TypeError, json.JSONDecodeError):
+        return None, None
+    return (
+        _network_code_decimal(fields.get("MCC")),
+        _network_code_decimal(fields.get("MNC")),
+    )
+
+
+def _latest_downlink_frequency(connection: sqlite3.Connection) -> int | None:
+    row = connection.execute(
+        """
+        SELECT data FROM decoded_frames
+        WHERE frame_type IN ('NETINFO', 'NETINFO1', 'FREQINFO1', 'FREQINFO2')
+        ORDER BY id DESC LIMIT 1
+        """
+    ).fetchone()
+    if row is None:
+        return None
+    try:
+        fields = json.loads(row[0] or "{}")
+        value = fields.get("DLF")
+        return int(value) if value is not None and str(value).isdigit() else None
+    except (TypeError, ValueError, json.JSONDecodeError):
         return None
 
 
@@ -141,6 +200,39 @@ def _insert_frame(connection: sqlite3.Connection, event: TeliveEvent, event_key:
     )
 
 
+def _normalise_numeric_id(value: str | None) -> str | None:
+    if value is None or not value.isdigit():
+        return None
+    number = int(value, 10)
+    return str(number) if number > 0 else None
+
+
+def _match_group(
+    connection: sqlite3.Connection,
+    candidates: list[str],
+    mcc: str | None,
+    mnc: str | None,
+) -> tuple[str, str | None, str | None] | None:
+    for candidate in candidates:
+        if mcc is not None and mnc is not None:
+            row = connection.execute(
+                """
+                SELECT gssi, mcc, mnc FROM groups
+                WHERE gssi=? AND mcc=? AND mnc=? LIMIT 1
+                """,
+                (candidate, mcc, mnc),
+            ).fetchone()
+        else:
+            rows = connection.execute(
+                "SELECT gssi, mcc, mnc FROM groups WHERE gssi=? LIMIT 2",
+                (candidate,),
+            ).fetchall()
+            row = rows[0] if len(rows) == 1 else None
+        if row is not None:
+            return row[0], row[1], row[2]
+    return None
+
+
 def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     state = _CALL_STATES.get(event.function)
     call_id = event.call_id
@@ -149,7 +241,8 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
 
     active = connection.execute(
         """
-        SELECT id FROM calls
+        SELECT id, state, raw_ssi_1, raw_ssi_2, call_type
+        FROM calls
         WHERE source_call_id=? AND state IN ('setup', 'connected', 'active')
         ORDER BY started_at DESC LIMIT 1
         """,
@@ -163,28 +256,76 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 UPDATE calls SET state='released', ended_at=?, encrypted=?
                 WHERE id=?
                 """,
-                (event.received_at, int(event.encrypted), active[0]),
+                (event.received_at, int(event.encrypted), active["id"]),
             )
         return
+
+    # The upstream Telive output emits SSI values in separate D-SETUP and
+    # D-CONNECT records. Preserve observation order but do not label either
+    # value as caller/callee without a decoded role field.
+    identities: list[str] = []
+    if active is not None:
+        for existing in (active["raw_ssi_1"], active["raw_ssi_2"]):
+            normalized = _normalise_numeric_id(existing)
+            if normalized and normalized not in identities:
+                identities.append(normalized)
+    for field_name in ("SSI", "SSI2"):
+        normalized = _normalise_numeric_id(event.fields.get(field_name))
+        if normalized and normalized not in identities:
+            identities.append(normalized)
+    identities = identities[:2]
+    raw_ssi_1 = identities[0] if identities else None
+    raw_ssi_2 = identities[1] if len(identities) > 1 else None
+
+    mcc = _network_code_decimal(event.fields.get("MCC"))
+    mnc = _network_code_decimal(event.fields.get("MNC"))
+    if mcc is None or mnc is None:
+        latest_mcc, latest_mnc = _latest_network_context(connection)
+        mcc = mcc or latest_mcc
+        mnc = mnc or latest_mnc
+
+    group = _match_group(connection, identities, mcc, mnc)
+    gssi = group[0] if group else None
+    if group:
+        mcc, mnc = group[1], group[2]
+
+    call_type = "group" if gssi else (
+        active["call_type"] if active is not None else "signalling"
+    )
+    receiver_id = _normalise_numeric_id(event.fields.get("RX"))
+    usage_id = _normalise_numeric_id(event.fields.get("IDX"))
+    address_type = _normalise_numeric_id(event.fields.get("IDT"))
+    main_carrier = _latest_downlink_frequency(connection)
+    priority = _normalise_numeric_id(
+        event.fields.get("PRIO") or event.fields.get("PRIORITY")
+    ) or "0"
 
     if active is not None:
         connection.execute(
             """
             UPDATE calls SET
-                state=?,
+                state=CASE
+                    WHEN state IN ('connected', 'active') AND ?='setup' THEN state
+                    ELSE ?
+                END,
                 encrypted=?,
                 receiver_id=COALESCE(?, receiver_id),
                 usage_id=COALESCE(?, usage_id),
                 address_type=COALESCE(?, address_type),
                 raw_ssi_1=COALESCE(?, raw_ssi_1),
-                raw_ssi_2=COALESCE(?, raw_ssi_2)
+                raw_ssi_2=COALESCE(?, raw_ssi_2),
+                gssi=COALESCE(?, gssi),
+                mcc=COALESCE(?, mcc),
+                mnc=COALESCE(?, mnc),
+                main_carrier=COALESCE(?, main_carrier),
+                call_type=CASE WHEN ?='group' THEN 'group' ELSE call_type END,
+                priority=MAX(priority, ?)
             WHERE id=?
             """,
             (
-                state, int(event.encrypted),
-                event.fields.get("RX"), event.fields.get("IDX"),
-                event.fields.get("IDT"), event.fields.get("SSI"),
-                event.fields.get("SSI2"), active[0],
+                state, state, int(event.encrypted), receiver_id, usage_id,
+                address_type, raw_ssi_1, raw_ssi_2, gssi, mcc, mnc,
+                main_carrier, call_type, int(priority), active["id"],
             ),
         )
     else:
@@ -192,17 +333,35 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             """
             INSERT INTO calls(
                 source_call_id, call_type, started_at, encrypted, state,
-                receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2
+                receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2,
+                gssi, mcc, mnc, main_carrier, priority
             )
-            VALUES (?, 'signalling', ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source_call_id, started_at) DO UPDATE SET
+                call_type=CASE
+                    WHEN excluded.call_type='group' THEN 'group'
+                    ELSE calls.call_type
+                END,
+                encrypted=excluded.encrypted,
+                state=excluded.state,
+                receiver_id=COALESCE(excluded.receiver_id, calls.receiver_id),
+                usage_id=COALESCE(excluded.usage_id, calls.usage_id),
+                address_type=COALESCE(excluded.address_type, calls.address_type),
+                raw_ssi_1=COALESCE(excluded.raw_ssi_1, calls.raw_ssi_1),
+                raw_ssi_2=COALESCE(excluded.raw_ssi_2, calls.raw_ssi_2),
+                gssi=COALESCE(excluded.gssi, calls.gssi),
+                mcc=COALESCE(excluded.mcc, calls.mcc),
+                mnc=COALESCE(excluded.mnc, calls.mnc),
+                main_carrier=COALESCE(excluded.main_carrier, calls.main_carrier),
+                priority=MAX(calls.priority, excluded.priority)
             """,
             (
-                call_id, event.received_at, int(event.encrypted), state,
-                event.fields.get("RX"), event.fields.get("IDX"),
-                event.fields.get("IDT"), event.fields.get("SSI"),
-                event.fields.get("SSI2"),
+                call_id, call_type, event.received_at, int(event.encrypted), state,
+                receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2,
+                gssi, mcc, mnc, main_carrier, int(priority),
             ),
         )
+
 
 
 def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
