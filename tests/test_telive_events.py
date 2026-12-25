@@ -157,6 +157,68 @@ class TeliveLogCollectorTests(unittest.TestCase):
                 ["NETINFO1", "FREQINFO2", "D-SETUP", "D-CONNECT", "D-RELEASE"],
             )
 
+    def test_backfills_existing_decoded_frames_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "telive.log"
+            initialize_database(database, mcc_text="502;Malaysia\n")
+            upsert_group(
+                database, gssi="90631", mcc="502", mnc="321", label="AFRS"
+            )
+            frames = [
+                (
+                    "2026-12-23T21:24:45", "NETINFO1",
+                    '{"MCC":"01f6","MNC":"0141","DLF":"428118750"}',
+                ),
+                (
+                    "2026-12-23T21:24:45", "FREQINFO2",
+                    '{"DLF":"428118750"}',
+                ),
+                (
+                    "2026-12-23T21:24:45", "D-SETUP",
+                    '{"SSI":"00090631","IDX":"029","IDT":"6","ENCR":"0","RX":"1"}',
+                ),
+                (
+                    "2026-12-23T21:24:46", "D-CONNECT",
+                    '{"SSI":"01313017","IDX":"029","IDT":"6","ENCR":"0","RX":"1"}',
+                ),
+                (
+                    "2026-12-23T21:24:47", "D-RELEASE",
+                    '{"SSI":"00090631","IDX":"000","IDT":"1","ENCR":"0","RX":"1"}',
+                ),
+            ]
+            with sqlite3.connect(database) as connection:
+                connection.executemany(
+                    """
+                    INSERT INTO decoded_frames(received_at, frame_type, data, message)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    [(when, kind, data, kind) for when, kind, data in frames],
+                )
+            log_file.write_text("", encoding="utf-8")
+
+            collector = TeliveLogCollector(database, log_file)
+            self.assertEqual(collector.poll_once(), 0)
+            self.assertEqual(collector.poll_once(), 0)
+            with sqlite3.connect(database) as connection:
+                calls = connection.execute(
+                    """
+                    SELECT source_call_id, gssi, mcc, mnc, main_carrier, state, ended_at
+                    FROM calls
+                    """
+                ).fetchall()
+                backfill_count = connection.execute(
+                    "SELECT COUNT(*) FROM telive_call_backfill_state"
+                ).fetchone()[0]
+
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][0], "RX1-IDX29")
+            self.assertEqual(calls[0][1:5], ("90631", "502", "321", 428118750))
+            self.assertEqual(calls[0][5], "released")
+            self.assertEqual(calls[0][6], "2026-12-23T21:24:47")
+            self.assertEqual(backfill_count, 1)
+
     def test_unallocated_release_does_not_close_ambiguous_active_calls(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
