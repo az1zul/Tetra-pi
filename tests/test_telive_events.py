@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tetra_pi.dashboard_db import initialize_database
+from tetra_pi.dashboard_db import initialize_database, upsert_group, upsert_radio_user
 from tetra_pi.telive_events import TeliveLogCollector, parse_telive_log_line
 
 
@@ -19,6 +19,19 @@ class TeliveEventParserTests(unittest.TestCase):
         self.assertFalse(event.encrypted)
         self.assertEqual(event.fields["SSI"], "90611")
         self.assertEqual(event.fields["SSI2"], "1311002")
+
+    def test_telive_native_usage_key_without_cid(self):
+        event = parse_telive_log_line(
+            "20261223 21:24:45 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 RX:1"
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event.call_id, "RX1-IDX29")
+
+        unallocated = parse_telive_log_line(
+            "20261223 21:24:47 FUNC:D-RELEASE SSI:00090631 IDX:000 IDT:1 ENCR:0 RX:1"
+        )
+        self.assertIsNotNone(unallocated)
+        self.assertIsNone(unallocated.call_id)
 
     def test_encryption_flag_accepts_decimal_hex_and_clear_tokens(self):
         cases = [
@@ -92,6 +105,56 @@ class TeliveLogCollectorTests(unittest.TestCase):
             self.assertEqual(call[9], "6")
             self.assertEqual(call[10], "1")
             self.assertEqual(country, "Malaysia")
+
+    def test_telive_native_setup_connect_resolves_ttt_group_and_radio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "telive.log"
+            initialize_database(database, mcc_text="502;Malaysia\n")
+            upsert_group(
+                database, gssi="90631", mcc="502", mnc="321", label="AFRS"
+            )
+            upsert_radio_user(
+                database, issi="1313017", gssi="90631", mcc="502", mnc="321",
+                label="Radio Test",
+            )
+            log_file.write_text(
+                "20261223 21:24:45 FUNC:NETINFO1 CCODE:01 MCC:01f6 MNC:0141 DLF:428118750 ULF:418118750 LA:1 CRYPT:1 RX:1\n"
+                "20261223 21:24:45 FUNC:FREQINFO2 DLF:428118750 RX:1\n"
+                "20261223 21:24:45 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 RX:1\n"
+                "20261223 21:24:46 FUNC:D-CONNECT SSI:01313017 IDX:029 IDT:6 ENCR:0 RX:1\n"
+                "20261223 21:24:47 FUNC:D-RELEASE SSI:00090631 IDX:000 IDT:1 ENCR:0 RX:1\n",
+                encoding="utf-8",
+            )
+
+            collector = TeliveLogCollector(database, log_file)
+            self.assertEqual(collector.poll_once(), 5)
+
+            with sqlite3.connect(database) as connection:
+                connection.row_factory = sqlite3.Row
+                calls = connection.execute("SELECT * FROM calls").fetchall()
+                frame_types = [
+                    row[0] for row in connection.execute(
+                        "SELECT frame_type FROM decoded_frames ORDER BY id"
+                    ).fetchall()
+                ]
+
+            self.assertEqual(len(calls), 1)
+            call = calls[0]
+            self.assertEqual(call["source_call_id"], "RX1-IDX29")
+            self.assertEqual(call["call_type"], "group")
+            self.assertEqual(call["state"], "connected")
+            self.assertEqual(call["raw_ssi_1"], "90631")
+            self.assertEqual(call["raw_ssi_2"], "1313017")
+            self.assertEqual(call["gssi"], "90631")
+            self.assertEqual(call["mcc"], "502")
+            self.assertEqual(call["mnc"], "321")
+            self.assertEqual(call["main_carrier"], 428118750)
+            self.assertEqual(
+                frame_types,
+                ["NETINFO1", "FREQINFO2", "D-SETUP", "D-CONNECT", "D-RELEASE"],
+            )
 
     def test_incomplete_final_line_is_not_consumed_until_newline(self):
         with tempfile.TemporaryDirectory() as tmp:
