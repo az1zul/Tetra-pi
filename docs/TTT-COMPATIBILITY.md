@@ -30,14 +30,20 @@ TTT documentation warns that GSSI/SSI records can be written again when TTT
 exits and advises against editing those files while TTT is running. Therefore:
 
 1. Tetra-pi's SQLite database is the dashboard's working source of truth.
-2. Import validates the complete selected file set before applying a database
-   transaction, then merges/updates records. Records absent from an import are
-   not deleted automatically.
-3. Export generates and downloads the three compatible text files; it does not
-   overwrite a TTT installation's files automatically.
-4. Stop TTT before manually replacing its GSSI/SSI/REC files with exported
+2. The dashboard provides a validation preview before import. It validates every
+   selected file first, then applies the complete import in one SQLite
+   transaction. If any selected file is invalid, no selected data is imported.
+3. GSSI and SSI imports merge/update records; records absent from those files
+   are retained. REC GSSI, MCC, status-code and unknown-SDS dictionaries replace
+   their corresponding list only when that file is selected.
+4. Export supports an individual text file or a ZIP containing all six managed
+   files. Export is a download/backup and never overwrites the live TTT folder.
+5. Stop TTT before manually replacing its GSSI/SSI/REC files with exported
    copies. TTT may rewrite its GSSI/SSI records on exit.
-5. `TETRA_nowplaying.txt` is read-only from Tetra-pi's point of view.
+6. `TETRA_nowplaying.txt` is a runtime status file and remains read-only; it is
+   parsed by a helper but is not imported into SQLite or included in exports.
+   The parser accepts the documented `NO CALL`, group-call and private-call
+   representations.
 
 Never commit operator-specific `TETRA_GSSI.txt`, `TETRA_SSI.txt`,
 `TETRA_rec_gssi.txt`, `TETRA_nowplaying.txt`, custom status-code files,
@@ -48,7 +54,9 @@ explicitly ignored by `.gitignore`.
 ## Recording selection
 
 The dashboard's REC switch is stored per GSSI and exported to
-`TETRA_rec_gssi.txt` (one selected GSSI per line). This file is a selection
+`TETRA_rec_gssi.txt` (one selected GSSI per line). The import panel can load
+one file or any combination of the six managed files; the export selector
+downloads an individual file, while Export All creates a ZIP backup. This file is a selection
 list, not an audio format or a recording itself. Recorded call audio remains
 managed by Tetra-pi and is stored separately as MP3.
 
