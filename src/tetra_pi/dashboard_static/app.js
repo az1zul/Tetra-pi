@@ -7,7 +7,7 @@
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallMinDb: -100, waterfallMaxDb: -25,
-    editingUser: null, activeTab: "overview", toastTimer: null,
+    editingUser: null, editingUserInline: false, activeTab: "overview", toastTimer: null,
     livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
     callsLoading: false, tttImportPayload: null
   };
@@ -387,48 +387,117 @@
     $("#user-count").textContent = state.users.length;
   }
 
+  function userLastSeenTimestamp(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return Number.NEGATIVE_INFINITY;
+    const match = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})\s*(AM|PM)?$/i);
+    if (match) {
+      const day = Number(match[1]);
+      const month = Number(match[2]) - 1;
+      const year = Number(match[3]);
+      let hour = Number(match[4]);
+      const minute = Number(match[5]);
+      const second = Number(match[6]);
+      const meridiem = (match[7] || "").toUpperCase();
+      if (meridiem === "PM" && hour < 12) hour += 12;
+      if (meridiem === "AM" && hour === 12) hour = 0;
+      const date = new Date(year, month, day, hour, minute, second);
+      return Number.isNaN(date.getTime()) ? Number.NEGATIVE_INFINITY : date.getTime();
+    }
+    const parsed = Date.parse(raw);
+    return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+  }
+
+  function sameUserIdentity(left, right) {
+    return Boolean(left && right &&
+      left.issi === right.issi && left.gssi === right.gssi &&
+      left.mcc === right.mcc && left.mnc === right.mnc);
+  }
+
+  function renderInlineUserEditor(user) {
+    return '<tr class="inline-editor-row"><td colspan="7"><div class="inline-editor">' +
+      '<div class="inline-editor-heading"><strong>Edit ISSI ' + escapeHtml(user.issi) +
+      '</strong><button type="button" class="quiet-button" data-action="cancel-user-edit">Cancel</button></div>' +
+      '<form class="form-grid user-inline-form" data-inline-user-form>' +
+      '<label>ISSI<input name="issi" required inputmode="numeric" value="' + escapeHtml(user.issi) + '"></label>' +
+      '<label>GSSI<input name="gssi" required inputmode="numeric" value="' + escapeHtml(user.gssi) + '"></label>' +
+      '<label>MCC<input name="mcc" required inputmode="numeric" value="' + escapeHtml(user.mcc) + '"></label>' +
+      '<label>MNC<input name="mnc" required inputmode="numeric" value="' + escapeHtml(user.mnc) + '"></label>' +
+      '<label>Name / Label<input name="label" maxlength="30" value="' + escapeHtml(user.label || "") + '"></label>' +
+      '<label>Last seen<input name="last_seen" placeholder="DD/MM/YYYY hh:mm:ss AM" value="' + escapeHtml(user.last_seen || "") + '"></label>' +
+      '<div class="form-actions"><button type="submit" class="primary">Save changes</button>' +
+      '<span class="muted small" data-user-form-message></span></div></form></div></td></tr>';
+  }
+
   function renderUsers() {
     const query = $("#user-search").value.trim().toLowerCase();
-    const filtered = state.users.filter(user =>
-      (user.issi + " " + user.gssi + " " + user.label + " " + user.mcc + " " + user.mnc).toLowerCase().includes(query)
-    );
-    $("#users-body").innerHTML = filtered.map(user =>
-      '<tr><td class="id-cell">' + escapeHtml(user.issi) + '</td><td>' + escapeHtml(user.last_seen || "—") +
-      '</td><td class="id-cell">' + escapeHtml(user.gssi) + '</td><td>' + escapeHtml(user.mcc) +
-      '</td><td>' + escapeHtml(user.mnc) + '</td><td>' +
-      escapeHtml([user.label, countryForMcc(user.mcc)].filter(Boolean).join(" · ") || "—") +
-      '</td><td><div class="row-actions"><button class="small-action" data-action="edit-user" data-issi="' + escapeHtml(user.issi) +
-      '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
-      '" data-mnc="' + escapeHtml(user.mnc) + '">Edit</button><button class="small-action" data-action="delete-user" data-issi="' +
-      escapeHtml(user.issi) + '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
-      '" data-mnc="' + escapeHtml(user.mnc) + '" ' + (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>'
-    ).join("");
+    const filtered = state.users
+      .filter(user =>
+        (user.issi + " " + user.gssi + " " + user.label + " " + user.mcc + " " + user.mnc).toLowerCase().includes(query)
+      )
+      .sort((a, b) => {
+        const byLastSeen = userLastSeenTimestamp(b.last_seen) - userLastSeenTimestamp(a.last_seen);
+        if (byLastSeen) return byLastSeen;
+        return Number(b.issi) - Number(a.issi);
+      });
+    $("#users-body").innerHTML = filtered.map(user => {
+      const row = '<tr><td class="id-cell">' + escapeHtml(user.issi) + '</td><td>' + escapeHtml(user.last_seen || "—") +
+        '</td><td class="id-cell">' + escapeHtml(user.gssi) + '</td><td>' + escapeHtml(user.mcc) +
+        '</td><td>' + escapeHtml(user.mnc) + '</td><td>' +
+        escapeHtml([user.label, countryForMcc(user.mcc)].filter(Boolean).join(" · ") || "—") +
+        '</td><td><div class="row-actions"><button class="small-action" data-action="edit-user" data-issi="' + escapeHtml(user.issi) +
+        '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
+        '" data-mnc="' + escapeHtml(user.mnc) + '">Edit</button><button class="small-action" data-action="delete-user" data-issi="' +
+        escapeHtml(user.issi) + '" data-gssi="' + escapeHtml(user.gssi) + '" data-mcc="' + escapeHtml(user.mcc) +
+        '" data-mnc="' + escapeHtml(user.mnc) + '" ' + (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>';
+      return row + (state.editingUserInline && sameUserIdentity(state.editingUser, user)
+        ? renderInlineUserEditor(user) : "");
+    }).join("");
     $("#users-empty").classList.toggle("hidden", filtered.length > 0);
     $("#users-empty").textContent = state.users.length ? "Tiada user untuk filter ini." : "Belum ada user. Import TETRA_SSI.txt atau tambah radio ID baharu.";
   }
 
   function openUserEditor(user = null) {
     if (!state.admin) return showToast("Edit hanya dibenarkan melalui LAN.", true);
-    state.editingUser = user ? { ...user } : null;
+    if (user) {
+      state.editingUser = { ...user };
+      state.editingUserInline = true;
+      $("#user-editor").classList.add("hidden");
+      renderUsers();
+      const inlineForm = $("#users-body [data-inline-user-form]");
+      inlineForm?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      inlineForm?.elements.issi.focus();
+      return;
+    }
+
+    state.editingUser = null;
+    state.editingUserInline = false;
     const form = $("#user-form");
     form.reset();
-    form.elements.issi.value = user?.issi || "";
-    form.elements.gssi.value = user?.gssi || "";
-    form.elements.mcc.value = user?.mcc || "502";
-    form.elements.mnc.value = user?.mnc || "321";
-    form.elements.label.value = user?.label || "";
-    form.elements.last_seen.value = user?.last_seen || "";
+    form.elements.issi.value = "";
+    form.elements.gssi.value = "";
+    form.elements.mcc.value = "502";
+    form.elements.mnc.value = "321";
+    form.elements.label.value = "";
+    form.elements.last_seen.value = "";
     form.elements.issi.readOnly = false;
-    $("#user-editor-title").textContent = user ? "Edit ISSI " + user.issi : "Add user";
+    $("#user-editor-title").textContent = "Add user";
     $("#user-form-message").textContent = "";
     $("#user-editor").classList.remove("hidden");
     $("#user-editor").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function cancelUserEdit() {
+    state.editingUser = null;
+    state.editingUserInline = false;
+    renderUsers();
   }
 
   async function saveUser(event) {
     event.preventDefault();
     if (!state.admin) return;
     const form = event.currentTarget;
+    const formMessage = form.querySelector("[data-user-form-message]") || $("#user-form-message");
     const payload = {
       issi: form.elements.issi.value.trim(), gssi: form.elements.gssi.value.trim(),
       mcc: form.elements.mcc.value.trim(), mnc: form.elements.mnc.value.trim(),
@@ -445,12 +514,13 @@
         });
       }
       state.editingUser = null;
-      $("#user-form-message").textContent = "Saved.";
+      state.editingUserInline = false;
       showToast("Radio ID saved.");
       await loadUsers();
+      $("#user-form-message").textContent = "Saved.";
       setTimeout(() => $("#user-editor").classList.add("hidden"), 350);
     } catch (error) {
-      $("#user-form-message").textContent = error.message;
+      formMessage.textContent = error.message;
       showToast(error.message, true);
     }
   }
@@ -510,9 +580,11 @@
   function renderCalls() {
     const group = $("#call-group-filter").value;
     const type = $("#call-type-filter").value;
-    const filtered = state.calls.filter(call =>
-      (!group || call.gssi === group) && (!type || call.call_type === type)
-    );
+    const filtered = state.calls
+      .filter(call =>
+        (!group || call.gssi === group) && (!type || call.call_type === type)
+      )
+      .sort((a, b) => String(b.started_at || "").localeCompare(String(a.started_at || "")));
     const ssiText = (id, label) => {
       if (!id) return "—";
       return label && label !== id ? id + " (" + label + ")" : id;
@@ -524,16 +596,25 @@
         ? (numeric / 1000000).toFixed(6) + " MHz"
         : String(value);
     };
-    $("#calls-body").innerHTML = filtered.map(call =>
-      '<tr><td>' + escapeHtml(call.started_at || "—") + '</td><td>' + escapeHtml(carrierText(call.main_carrier)) +
-      '</td><td>' + escapeHtml(call.carrier ?? "—") + '</td><td>' + escapeHtml(call.timeslot ?? "—") +
-      '</td><td class="id-cell">' + escapeHtml(call.source_call_id ?? "—") + '</td><td>' +
-      (call.priority ? '<span class="badge">P' + escapeHtml(call.priority) + '</span>' : "—") +
-      '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td class="id-cell">' + escapeHtml(ssiText(call.raw_ssi_1, call.raw_ssi_1_label)) +
-      '</td><td class="id-cell">' + escapeHtml(ssiText(call.raw_ssi_2, call.raw_ssi_2_label)) + '</td><td>' +
-      escapeHtml(call.usage_id || "—") + '</td><td>' + escapeHtml(call.address_type || "—") +
-      '</td><td>' + escapeHtml(call.receiver_id || "—") + '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>'
-    ).join("");
+    let lastDateKey = "";
+    $("#calls-body").innerHTML = filtered.map(call => {
+      const stamp = frameTimeParts(call.started_at);
+      const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
+        ? '<tr class="date-divider"><td colspan="13">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+        : "";
+      if (stamp.dateKey) lastDateKey = stamp.dateKey;
+      return dateDivider +
+        '<tr><td><time class="frame-time" datetime="' + escapeHtml(call.started_at || "") +
+        '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
+        escapeHtml(stamp.time) + '</time></td><td>' + escapeHtml(carrierText(call.main_carrier)) +
+        '</td><td>' + escapeHtml(call.carrier ?? "—") + '</td><td>' + escapeHtml(call.timeslot ?? "—") +
+        '</td><td class="id-cell">' + escapeHtml(call.source_call_id ?? "—") + '</td><td>' +
+        (call.priority ? '<span class="badge">P' + escapeHtml(call.priority) + '</span>' : "—") +
+        '</td><td>' + escapeHtml(call.call_type || "unknown") + '</td><td class="id-cell">' + escapeHtml(ssiText(call.raw_ssi_1, call.raw_ssi_1_label)) +
+        '</td><td class="id-cell">' + escapeHtml(ssiText(call.raw_ssi_2, call.raw_ssi_2_label)) + '</td><td>' +
+        escapeHtml(call.usage_id || "—") + '</td><td>' + escapeHtml(call.address_type || "—") +
+        '</td><td>' + escapeHtml(call.receiver_id || "—") + '</td><td>' + escapeHtml(call.state || "—") + '</td></tr>';
+    }).join("");
     const emptyNode = $("#calls-empty");
     if (!filtered.length) {
       emptyNode.textContent = state.calls.length
@@ -919,9 +1000,16 @@
     $("#close-user-editor").addEventListener("click", () => $("#user-editor").classList.add("hidden"));
     $("#user-form").addEventListener("submit", saveUser);
     $("#user-search").addEventListener("input", renderUsers);
+    $("#users-body").addEventListener("submit", event => {
+      if (event.target.matches("[data-inline-user-form]")) saveUser(event);
+    });
     $("#users-body").addEventListener("click", event => {
       const button = event.target.closest("[data-action]");
       if (!button) return;
+      if (button.dataset.action === "cancel-user-edit") {
+        cancelUserEdit();
+        return;
+      }
       const user = state.users.find(item => item.issi === button.dataset.issi && item.gssi === button.dataset.gssi && item.mcc === button.dataset.mcc && item.mnc === button.dataset.mnc);
       if (button.dataset.action === "edit-user") openUserEditor(user);
       if (button.dataset.action === "delete-user") removeUser(button);
