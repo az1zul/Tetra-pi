@@ -61,6 +61,18 @@ class WaterfallPatchTests(unittest.TestCase):
                     "\n".join(old for old, _new in changes) + "\n",
                 )
 
+    def test_status_json_anchor_matches_upstream_indentation(self):
+        # Regression fixture copied from alphafox02/tetra-rtlsdr/web_server.c.
+        upstream_status = r'''                 "{\"freq\":%u,\"gain\":%.1f,\"offset\":%.0f,\"rssi\":%.1f,"
+                 "\"multi\":%s,\"channels\":%d,\"max_channels\":%d,"
+                 "\"scanning\":%s}",
+                 ws->target_freq, ws->gain_db, ws->freq_offset,
+                 spectrum ? spectrum->rssi_db : 0.0f,
+                 ws->chmgr ? "true" : "false", nch, maxch,
+                 scanning ? "false" : "false");'''
+        original, _patched = self.patch_module.PATCHES["web_server.c"][4]
+        self.assertIn(original, upstream_status)
+
     def test_apply_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
