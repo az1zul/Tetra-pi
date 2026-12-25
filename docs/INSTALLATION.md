@@ -19,6 +19,33 @@ sudo ./scripts/build-upstreams.sh
 
 The helper installs Debian development dependencies, builds `tetra-rtlsdr`, `tetra-rx` and Telive under `/opt/tetra-pi/upstream`, and installs the receiver and decoder binaries to `/usr/local/bin`. It records the checked-out commit hashes in `UPSTREAM-VERSIONS.txt`. The upstream source remains outside this repository.
 
+### Rebuild the receiver after waterfall patch changes
+
+The dedicated dashboard Waterfall uses the embedded HTTP endpoint in
+`tetra-rtlsdr` on loopback port 8765. Its FFT starts disabled; the dashboard
+can enable/disable it and adjust frequency, tuner gain and PPM at runtime.
+Because the C frontend is patched during the upstream build, rebuilding is
+required before the dashboard's runtime ON/OFF and PPM controls are available.
+
+For an existing installation, stop the receiver pipeline before rebuilding so
+the RTL-SDR is released:
+
+```sh
+sudo systemctl stop tetra-pi.service
+cd /tmp/Tetra-pi
+git pull --ff-only origin feature/dashboard-ttt-compatible
+sudo BUILD_JOBS=2 ./scripts/build-upstreams.sh
+sudo systemctl start tetra-pi.service
+```
+
+Then update the dashboard source and static assets as described in the
+dashboard installation section. Restart only `tetra-pi-dashboard.service`
+after copying the dashboard files. The dashboard control API proxies to
+`127.0.0.1:8765`; do not expose the upstream port directly on the LAN or
+Internet. The receiver must use the single-channel `-w 8765` option for this
+dashboard integration. Frequency and PPM changes affect the same tuner as the
+decoder and can interrupt synchronization and audio briefly.
+
 ## Install the ETSI speech codec separately
 
 Telive requires the TETRA ACELP speech codec (`cdecoder` and `sdecoder`) for live voice playback. The upstream codec installer downloads the ETSI reference package, checks its checksum, applies patches and compiles it. Read the installer and review the ETSI terms before running it; its documentation warns that redistribution may be restricted.
