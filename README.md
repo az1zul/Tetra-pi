@@ -122,11 +122,14 @@ frequency or PPM affects the shared receiver and can temporarily interrupt TETRA
 synchronization and audio. The full upstream patch is applied when
 `scripts/build-upstreams.sh` rebuilds `tetra-rtlsdr`.
 
-The dashboard, waterfall and timeslot metadata patches are still a
-development feature that must be deployed and verified on the target Pi. The
+The dashboard, waterfall, timeslot metadata and raw ACELP recorder are
+development features that must be deployed and verified on the target Pi. The
 timeslot number is taken from the decoder's TDMA timestamp (TN 1–4); it is not
 derived from the usage index (IDX). The Calls tab intentionally shows raw
-SSI/usage fields rather than guessing caller/called roles. The REC list is
-persisted and TTT-compatible, but the selected-GSSI MP3 recording writer is not
-yet implemented or verified. Cloudflare Tunnel/Access must be configured
-separately.
+SSI/usage fields rather than guessing caller/called roles. REC selections are
+persisted in SQLite and synchronized to Telive. The recorder writes raw ACELP
+only for explicitly selected GSSIs when signalling explicitly identifies
+ENCR:0; completed sessions are decoded offline to MP3 and registered in the
+dashboard. See docs/RAW-ACELP-RECORDER.md. Hardware-level recording and MP3
+playback still require verification on the target Pi. Cloudflare Tunnel/Access
+must be configured separately.
