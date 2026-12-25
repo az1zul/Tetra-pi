@@ -152,6 +152,12 @@ class DashboardDatabaseTests(unittest.TestCase):
             )
         self.assertEqual(list_groups(self.database), [])
 
+    def test_empty_mcc_import_cannot_clear_country_lookup(self):
+        before = list_mcc_names(self.database)
+        with self.assertRaises(ValueError):
+            import_ttt_records(self.database, mcc_text="")
+        self.assertEqual(list_mcc_names(self.database), before)
+
     def test_rec_switch_updates_export_list(self):
         upsert_group(
             self.database, gssi="90611", mcc="502", mnc="321",
