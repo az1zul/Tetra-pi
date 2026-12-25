@@ -17,15 +17,17 @@ cd Tetra-pi
 sudo ./scripts/build-upstreams.sh
 ```
 
-The helper installs Debian development dependencies, builds `tetra-rtlsdr`, `tetra-rx` and Telive under `/opt/tetra-pi/upstream`, and installs the receiver and decoder binaries to `/usr/local/bin`. It records the checked-out commit hashes in `UPSTREAM-VERSIONS.txt`. The upstream source remains outside this repository.
+The helper installs Debian development dependencies, builds `tetra-rtlsdr`, `tetra-rx` and Telive under `/opt/tetra-pi/upstream`, and installs the receiver and decoder binaries to `/usr/local/bin`. It applies Tetra-pi's maintained RF waterfall patch to `tetra-rtlsdr` and the TN timeslot metadata patch to `osmo-tetra` before compiling. It records the checked-out commit hashes and patch state in `UPSTREAM-VERSIONS.txt`. The upstream source remains outside this repository.
 
-### Rebuild the receiver after waterfall patch changes
+### Rebuild the receiver after Waterfall or timeslot changes
 
 The dedicated dashboard Waterfall uses the embedded HTTP endpoint in
 `tetra-rtlsdr` on loopback port 8765. Its FFT starts disabled; the dashboard
 can enable/disable it and adjust frequency, tuner gain and PPM at runtime.
-Because the C frontend is patched during the upstream build, rebuilding is
-required before the dashboard's runtime ON/OFF and PPM controls are available.
+The Overview TS1–TS4 cards also require the patched `tetra-rx`, which adds
+`TN:1..4` metadata to Telive signalling events. Both patches are applied by
+`scripts/build-upstreams.sh`; rebuild is required before these features work
+on an existing receiver binary.
 
 For an existing installation, stop the receiver pipeline before rebuilding so
 the RTL-SDR is released:
