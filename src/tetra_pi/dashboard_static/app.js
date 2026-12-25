@@ -181,8 +181,8 @@
 
   function openTab(tab) {
     state.activeTab = tab;
-    $(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === tab));
-    $(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === "tab-" + tab));
+    $$(".tab").forEach(button => button.classList.toggle("active", button.dataset.tab === tab));
+    $$(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === "tab-" + tab));
     loadTab(tab).catch(error => showToast(error.message, true));
     startLivePolling(tab);
   }
