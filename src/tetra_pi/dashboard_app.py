@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -55,6 +56,9 @@ MCC_FILE = Path(os.environ.get(
     str(APP_DIR.parents[1] / "data" / "ttt" / "TETRA_mcc.txt"),
 ))
 DATA_DIR = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
+WATERFALL_URL = os.environ.get(
+    "TETRA_PI_WATERFALL_URL", "http://127.0.0.1:8765"
+).rstrip("/")
 DB_PATH = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(DATA_DIR / "dashboard.sqlite3")))
 RECORDINGS_DIR = Path(os.environ.get("TETRA_PI_RECORDINGS_DIR", str(DATA_DIR / "recordings"))).resolve()
 COOKIE_NAME = "tetra_pi_session"
@@ -160,6 +164,22 @@ class TTTImportInput(BaseModel):
 class RetentionPurgeInput(BaseModel):
     days: int
     confirm: bool = False
+
+
+class WaterfallToggleInput(BaseModel):
+    enabled: bool
+
+
+class WaterfallFrequencyInput(BaseModel):
+    frequency_hz: int = Field(ge=24000000, le=1766000000)
+
+
+class WaterfallGainInput(BaseModel):
+    gain_db: float = Field(ge=0, le=49.6)
+
+
+class WaterfallPpmInput(BaseModel):
+    ppm: int = Field(ge=-200, le=200)
 
 
 def _secret(name: str) -> str:
@@ -295,9 +315,49 @@ def logout(response: Response) -> dict[str, bool]:
     return {"authenticated": False}
 
 
+def _waterfall_upstream_request(
+    path: str,
+    *,
+    method: str = "GET",
+    form: dict[str, str | int | float] | None = None,
+) -> dict[str, Any]:
+    """Call the loopback-only tetra-rtlsdr control API."""
+    if not path.startswith("/") or ".." in path:
+        raise HTTPException(status_code=400, detail="Waterfall path tidak sah.")
+    body = None
+    headers = {"Accept": "application/json", "Connection": "close"}
+    if form is not None:
+        body = urllib.parse.urlencode(form).encode("ascii")
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    request = urllib.request.Request(
+        WATERFALL_URL + path, data=body, headers=headers, method=method
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=4) as upstream:
+            raw = upstream.read(65536)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Waterfall backend HTTP {exc.code}."
+        ) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Waterfall receiver tidak tersedia. Pastikan tetra-rtlsdr berjalan dengan -w 8765.",
+        ) from exc
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(
+            status_code=502, detail="Respons waterfall backend bukan JSON yang sah."
+        ) from exc
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=502, detail="Respons waterfall backend tidak sah.")
+    return result
+
+
 def _waterfall_sse_stream():
     """Proxy only SSE data frames from the loopback-only RTL waterfall."""
-    url = "http://127.0.0.1:8765/spectrum"
+    url = WATERFALL_URL + "/spectrum"
     while True:
         try:
             request = urllib.request.Request(
@@ -314,6 +374,73 @@ def _waterfall_sse_stream():
         except (urllib.error.URLError, TimeoutError, OSError):
             yield b": waterfall source unavailable\n\n"
             time.sleep(2)
+
+
+@app.get("/api/waterfall/status")
+def waterfall_status(request: Request) -> dict[str, Any]:
+    _require_login(request)
+    result = _waterfall_upstream_request("/api/status")
+    result["available"] = True
+    result["runtime_controls"] = (
+        "ppm" in result and "waterfall_enabled" in result
+    )
+    return result
+
+
+@app.post("/api/waterfall/enabled")
+def waterfall_set_enabled(payload: WaterfallToggleInput, request: Request) -> dict[str, Any]:
+    _require_lan_admin(request)
+    result = _waterfall_upstream_request(
+        "/api/waterfall", method="POST",
+        form={"enabled": int(payload.enabled)},
+    )
+    if not result.get("ok"):
+        raise HTTPException(status_code=409, detail="Receiver menolak perubahan status waterfall.")
+    return result
+
+
+@app.post("/api/waterfall/frequency")
+def waterfall_set_frequency(
+    payload: WaterfallFrequencyInput, request: Request
+) -> dict[str, Any]:
+    _require_lan_admin(request)
+    status = _waterfall_upstream_request("/api/status")
+    if status.get("multi"):
+        raise HTTPException(
+            status_code=409,
+            detail="Retuning tidak dibenarkan dalam multi-channel mode.",
+        )
+    result = _waterfall_upstream_request(
+        "/api/freq", method="POST", form={"freq_hz": payload.frequency_hz}
+    )
+    if not result.get("ok"):
+        raise HTTPException(
+            status_code=409,
+            detail=result.get("msg") or "Receiver gagal menukar frequency.",
+        )
+    return result
+
+
+@app.post("/api/waterfall/gain")
+def waterfall_set_gain(payload: WaterfallGainInput, request: Request) -> dict[str, Any]:
+    _require_lan_admin(request)
+    result = _waterfall_upstream_request(
+        "/api/gain", method="POST", form={"gain_db": payload.gain_db}
+    )
+    if not result.get("ok"):
+        raise HTTPException(status_code=409, detail="Receiver gagal menukar gain.")
+    return result
+
+
+@app.post("/api/waterfall/ppm")
+def waterfall_set_ppm(payload: WaterfallPpmInput, request: Request) -> dict[str, Any]:
+    _require_lan_admin(request)
+    result = _waterfall_upstream_request(
+        "/api/ppm", method="POST", form={"ppm": payload.ppm}
+    )
+    if not result.get("ok"):
+        raise HTTPException(status_code=409, detail="Receiver gagal menukar PPM.")
+    return result
 
 
 @app.get("/api/waterfall/stream")
