@@ -472,6 +472,7 @@
 
     state.editingUser = null;
     state.editingUserInline = false;
+    renderUsers();
     const form = $("#user-form");
     form.reset();
     form.elements.issi.value = "";
