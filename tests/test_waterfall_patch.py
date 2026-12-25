@@ -78,6 +78,27 @@ class WaterfallPatchTests(unittest.TestCase):
                     (root / relative).read_text(encoding="utf-8"), expected
                 )
 
+    def test_apply_upgrades_legacy_loopback_only_patch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = self.make_upstream_tree(root)
+            original = source.read_text(encoding="utf-8")
+            source.write_text(
+                original.replace(
+                    self.patch_module.BIND_ANY,
+                    self.patch_module.BIND_LOOPBACK,
+                ),
+                encoding="utf-8",
+            )
+
+            result = self.run_patch("apply", source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            web_source = source.read_text(encoding="utf-8")
+            self.assertIn(self.patch_module.BIND_LOOPBACK, web_source)
+            self.assertIn("/api/waterfall", web_source)
+            self.assertIn("/api/ppm", web_source)
+            self.assertNotIn(self.patch_module.BIND_ANY, web_source)
+
     def test_unexpected_upstream_source_is_rejected_without_partial_modification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
