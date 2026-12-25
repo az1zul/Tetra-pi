@@ -153,7 +153,8 @@
         const sample = JSON.parse(event.data);
         drawWaterfallRow(sample.psd);
         if (Number.isFinite(Number(sample.center))) {
-          $("#waterfall-center").textContent = (Number(sample.center) / 1e6).toFixed(6) + " MHz";
+          const tunedFrequency = Number(sample.center) + Number(sample.offset || 0);
+          $("#waterfall-center").textContent = (tunedFrequency / 1e6).toFixed(6) + " MHz";
         }
         if (Number.isFinite(Number(sample.rssi))) {
           $("#waterfall-rssi").textContent = "RSSI " + Number(sample.rssi).toFixed(1) + " dB";
@@ -378,7 +379,8 @@
       task.catch(error => {
         if (!state.authenticated) return;
         const status = tab === "frames" ? $("#frames-update-status") :
-          tab === "calls" ? $("#calls-update-status") : $("#last-signalling-note");
+          tab === "calls" ? $("#calls-update-status") :
+          tab === "waterfall" ? $("#waterfall-note") : $("#last-signalling-note");
         if (status) status.textContent = "Update failed · " + error.message;
       });
     }, interval);
