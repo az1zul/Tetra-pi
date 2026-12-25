@@ -2,15 +2,62 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 
-def build_timeslot_snapshot(call_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+_DL_USAGE = {
+    0: "unallocated",
+    1: "assigned-control",
+    2: "common-control",
+    3: "reserved",
+}
+
+
+def _resource_state(value: Any) -> str:
+    try:
+        usage = int(value)
+    except (TypeError, ValueError):
+        return "unknown"
+    return _DL_USAGE.get(usage, "traffic" if usage > 3 else "unknown")
+
+
+def _is_fresh(timestamp: Any, now: datetime, seconds: float) -> bool:
+    if not timestamp:
+        return False
+    try:
+        observed = datetime.fromisoformat(str(timestamp))
+    except ValueError:
+        return False
+    if observed.tzinfo is not None and now.tzinfo is None:
+        now = now.astimezone(observed.tzinfo)
+    elif observed.tzinfo is None and now.tzinfo is not None:
+        observed = observed.replace(tzinfo=now.tzinfo)
+    age = (now - observed).total_seconds()
+    return 0 <= age <= seconds
+
+
+def build_timeslot_snapshot(
+    call_rows: list[dict[str, Any]],
+    resource_rows: list[dict[str, Any]] | None = None,
+    *,
+    now: datetime | None = None,
+    freshness_seconds: float = 10.0,
+    call_freshness_seconds: float | None = None,
+) -> list[dict[str, Any]]:
     """Build a four-slot view without inferring caller/callee direction."""
+    current_time = now or datetime.now()
     slots = {
         number: {
             "timeslot": number,
             "state": "idle",
+            "call_state": "idle",
+            "resource_state": "unknown",
+            "dl_usage": None,
+            "ul_usage": None,
+            "resource_updated_at": None,
+            "last_event_at": None,
+            "end_reason": None,
             "radio_id": None,
             "radio_label": None,
             "peer_id": None,
@@ -24,6 +71,24 @@ def build_timeslot_snapshot(call_rows: list[dict[str, Any]]) -> list[dict[str, A
         }
         for number in range(1, 5)
     }
+    # AACH is resource state only; it never proves call identity.
+    for resource in resource_rows or []:
+        try:
+            number = int(resource.get("timeslot"))
+        except (TypeError, ValueError):
+            continue
+        if number not in slots:
+            continue
+        slot = slots[number]
+        updated_at = resource.get("received_at") or resource.get("updated_at")
+        fresh = _is_fresh(updated_at, current_time, freshness_seconds)
+        slot["resource_updated_at"] = updated_at
+        slot["dl_usage"] = resource.get("dl_usage")
+        slot["ul_usage"] = resource.get("ul_usage")
+        slot["resource_state"] = (
+            _resource_state(resource.get("dl_usage")) if fresh else "unknown"
+        )
+
     active_states = {"setup", "connected", "active"}
     ordered = sorted(
         call_rows,
@@ -44,6 +109,15 @@ def build_timeslot_snapshot(call_rows: list[dict[str, Any]]) -> list[dict[str, A
         slot["state"] = (
             "setup" if str(call.get("state")).lower() == "setup" else "active"
         )
+        last_event_at = call.get("last_event_at") or call.get("started_at")
+        if (
+            call_freshness_seconds is not None
+            and not _is_fresh(last_event_at,current_time,call_freshness_seconds)
+        ):
+            slot["state"] = "stale"
+            slot["end_reason"] = call.get("end_reason") or "release-unconfirmed"
+        slot["call_state"] = slot["state"]
+        slot["last_event_at"] = last_event_at
         slot["gssi"] = call.get("gssi")
         slot["gssi_label"] = call.get("gssi_label")
         slot["call_type"] = call.get("call_type")

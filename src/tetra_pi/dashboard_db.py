@@ -117,6 +117,15 @@ CREATE TABLE IF NOT EXISTS calls (
 CREATE INDEX IF NOT EXISTS idx_calls_started_at ON calls(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_calls_gssi ON calls(gssi);
 
+CREATE TABLE IF NOT EXISTS timeslot_resources (
+    receiver_id TEXT NOT NULL,
+    timeslot INTEGER NOT NULL CHECK(timeslot BETWEEN 1 AND 4),
+    dl_usage INTEGER,
+    ul_usage INTEGER,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY(receiver_id, timeslot)
+);
+
 CREATE TABLE IF NOT EXISTS decoded_frames (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     received_at TEXT NOT NULL,
@@ -142,6 +151,14 @@ CREATE TABLE IF NOT EXISTS recordings (
     duration_seconds REAL,
     size_bytes INTEGER,
     state TEXT NOT NULL DEFAULT 'complete',
+    source_file TEXT,
+    source_call_id TEXT,
+    from_issi TEXT,
+    to_issi TEXT,
+    receiver_id TEXT,
+    usage_id TEXT,
+    timeslot INTEGER,
+    end_reason TEXT,
     FOREIGN KEY(call_id) REFERENCES calls(id) ON DELETE SET NULL
 );
 
@@ -180,9 +197,38 @@ def initialize_database(
             ("mcc", "TEXT"),
             ("mnc", "TEXT"),
             ("main_carrier", "INTEGER"),
+            ("last_event_at", "TEXT"),
+            ("call_identifier", "TEXT"),
+            ("end_reason", "TEXT"),
+            ("talkspurt_state", "TEXT"),
+            ("call_timeout", "INTEGER"),
+            ("call_ownership", "INTEGER"),
+            ("disconnect_cause", "INTEGER"),
         ):
             if column not in call_columns:
                 connection.execute(f"ALTER TABLE calls ADD COLUMN {column} {column_type}")
+        connection.execute(
+            "UPDATE calls SET last_event_at=COALESCE(last_event_at,ended_at,started_at)"
+        )
+        recording_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(recordings)").fetchall()
+        }
+        for column, column_type in (
+            ("source_file", "TEXT"),
+            ("source_call_id", "TEXT"),
+            ("from_issi", "TEXT"),
+            ("to_issi", "TEXT"),
+            ("receiver_id", "TEXT"),
+            ("usage_id", "TEXT"),
+            ("timeslot", "INTEGER"),
+            ("end_reason", "TEXT"),
+        ):
+            if column not in recording_columns:
+                connection.execute(f"ALTER TABLE recordings ADD COLUMN {column} {column_type}")
+        connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_recordings_source_file "
+            "ON recordings(source_file) WHERE source_file IS NOT NULL"
+        )
         if mcc_text is not None:
             existing = connection.execute(
                 "SELECT COUNT(*) FROM mcc_reference"

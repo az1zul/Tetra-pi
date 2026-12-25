@@ -42,6 +42,14 @@ class TeliveEventParserTests(unittest.TestCase):
         self.assertIsNotNone(unallocated)
         self.assertIsNone(unallocated.call_id)
 
+    def test_multi_word_d_tx_ceased_function_is_preserved(self):
+        event = parse_telive_log_line(
+            "20261225 21:15:23 FUNC:D-TX CEASED SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:2 RX:1"
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event.function, "D-TX CEASED")
+        self.assertEqual(event.fields["SSI"], "00090631")
+
     def test_encryption_flag_accepts_decimal_hex_and_clear_tokens(self):
         cases = [
             ("ENCR:0", False),
@@ -253,6 +261,38 @@ class TeliveLogCollectorTests(unittest.TestCase):
                     ).fetchall()
                 ]
             self.assertEqual(states, ["connected", "connected"])
+
+    def test_usage_marker_reuse_creates_a_new_session_and_ceased_is_not_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "telive.log"
+            initialize_database(database, mcc_text="502;Malaysia\\n")
+            upsert_group(database, gssi="90631", mcc="502", mnc="321", label="AFRS")
+            log_file.write_text(
+                "20261224 09:00:00 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\\n"
+                "20261224 09:00:01 FUNC:D-CONNECT SSI:01313017 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\\n"
+                "20261225 21:15:15 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\\n"
+                "20261225 21:15:23 FUNC:D-TX CEASED SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:1 RX:1\\n"
+                "20261225 21:15:23 FUNC:AACH TN:4 DL_USAGE:5 UL_USAGE:1 RX:1\\n",
+                encoding="utf-8",
+            )
+            TeliveLogCollector(database, log_file).poll_once()
+            with sqlite3.connect(database) as connection:
+                rows = connection.execute(
+                    "SELECT source_call_id,started_at,state,talkspurt_state FROM calls ORDER BY started_at"
+                ).fetchall()
+                resource = connection.execute(
+                    "SELECT timeslot,dl_usage,ul_usage FROM timeslot_resources"
+                ).fetchone()
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0][0],"RX1-IDX29")
+            self.assertEqual(rows[0][2],"stale")
+            self.assertEqual(rows[1][0],"RX1-IDX29")
+            self.assertEqual(rows[1][1],"2026-12-25T21:15:15")
+            self.assertEqual(rows[1][2],"setup")
+            self.assertEqual(rows[1][3],"idle")
+            self.assertEqual(resource,(4,5,1))
 
     def test_incomplete_final_line_is_not_consumed_until_newline(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -10,6 +10,7 @@ Group=tetra-pi
 WorkingDirectory=/opt/tetra-pi
 EnvironmentFile=/etc/tetra-pi/dashboard.env
 Environment=PYTHONPATH=/opt/tetra-pi/src
+Environment=TETRA_PI_CONFIG=/etc/tetra-pi/config.toml
 ExecStart=/opt/tetra-pi/venv/bin/uvicorn tetra_pi.dashboard_app:app --host 0.0.0.0 --port 8766 --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=on-failure
 RestartSec=5

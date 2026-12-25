@@ -1091,14 +1091,19 @@
 
   async function loadRecordings() {
     state.recordings = await api("/api/recordings?limit=500");
-    $("#recordings-body").innerHTML = state.recordings.map(recording =>
-      '<tr><td>' + escapeHtml(recording.started_at || "—") + '</td><td class="id-cell">' +
-      escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || "—") +
-      '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
-      escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + escapeHtml(recording.file_name || "—") +
-      '</td><td><audio controls preload="none" src="/api/recordings/' + encodeURIComponent(recording.id) +
-      '/audio"></audio></td></tr>'
-    ).join("");
+    $("#recordings-body").innerHTML = state.recordings.map(recording => {
+      const confirmed = recording.end_reason === "d-release";
+      const endStatus = confirmed
+        ? '<span class="badge green">D-RELEASE</span>'
+        : '<span class="badge amber">UNCONFIRMED</span>';
+      return '<tr><td>' + escapeHtml(recording.started_at || "—") + '</td><td class="id-cell">' +
+        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || recording.source_call_id || "—") +
+        '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
+        escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + endStatus +
+        '</td><td>' + escapeHtml(recording.file_name || "—") + '</td>' +
+        '<td><audio controls preload="none" src="/api/recordings/' + encodeURIComponent(recording.id) +
+        '/audio"></audio></td></tr>';
+    }).join("");
     $("#recordings-empty").classList.toggle("hidden", state.recordings.length > 0);
   }
 

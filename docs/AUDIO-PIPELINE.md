@@ -75,6 +75,38 @@ sudo chown root:tetra-pi /etc/tetra-pi/icecast.env
 - Icecast reconnect attempts run independently; an Icecast outage should not stop local ALSA playback.
 - The bridge's FFmpeg/libshout integration has a local HTTP mock-server smoke test; it has not yet been tested against the actual Icecast service or Pi audio hardware.
 
+## Automatic group-call recording
+
+The dashboard REC checkbox is a group selection list stored in SQLite. Tetra-pi
+publishes that list atomically as `TETRA_rec_gssi.txt`; the patched Telive
+process refreshes it while running. The Telive raw-TRA writer checks the three
+SSI identities associated with each usage and records only when one matches a
+selected GSSI. Its existing clear-TRA gate remains in force: encrypted TRA is
+not written and no decryption keys or recovery mechanisms are configured.
+
+Raw traffic is written to the Telive input directory as `.tmp` files. Telive
+finalises them after the configured idle fallback (180 seconds by default), or
+when a new call identifier / selected group reuses a usage. The fallback is an
+inactivity threshold, not a maximum call length: each valid TRA frame refreshes
+the timestamp, so a continuing transmission is never cut just because it
+passes three minutes. A restart recovery pass converts non-empty old `.tmp`
+files to completed raw `.out` files when their metadata still matches a
+selected GSSI.
+
+The dashboard service runs an independent recording worker. It converts each
+completed ACELP `.out` file with the same `cdecoder` and `sdecoder` binaries,
+then encodes 8 kHz mono S16_LE PCM to MP3 with FFmpeg. Recording does not share
+the single/stereo2 playback selection or its two-usage limit. The MP3 and its
+metadata are stored in `/var/lib/tetra-pi/recordings` and the SQLite
+`recordings` table. A source `.out` file is deleted only after successful
+decode, encode and database insertion; failed files remain for diagnosis.
+
+The call end reason is recorded as `d-release` only when the signalling
+collector has an unambiguous matching release. Otherwise the archive records
+`uncertain-timeout`; this is intentional because CRC loss can hide release
+signalling. D-TX CEASED is treated as a talkspurt end and never closes the
+logical recording on its own.
+
 ## Legal and call-selection behaviour
 
 Telive's upstream live-playback selection skips calls marked as encrypted. Tetra-pi does not configure decryption keys or key-recovery mechanisms. Only clear audio that the operator is authorized to receive should be monitored or relayed.

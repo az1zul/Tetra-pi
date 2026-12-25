@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 
 from tetra_pi.timeslot_status import build_timeslot_snapshot
 
@@ -54,6 +55,28 @@ class TimeslotOverviewTests(unittest.TestCase):
         self.assertEqual(slot["gssi"], "90621")
         self.assertEqual(slot["radio_id"], "1312004")
         self.assertTrue(slot["encrypted"])
+
+    def test_aach_resource_state_is_separate_from_stale_call_identity(self):
+        rows = [{
+            "timeslot": 2, "state": "connected",
+            "started_at": "2026-12-25T19:00:00",
+            "last_event_at": "2026-12-25T19:00:00",
+            "source_call_id": "RX1-IDX22", "gssi": "90631",
+            "raw_ssi_1": "90631", "raw_ssi_2": "1313011",
+        }]
+        resources = [{
+            "receiver_id": "1", "timeslot": 2, "dl_usage": 5, "ul_usage": 1,
+            "received_at": "2026-12-25T21:00:00",
+        }]
+        slots = build_timeslot_snapshot(
+            rows, resources,
+            now=datetime.fromisoformat("2026-12-25T21:00:05"),
+            call_freshness_seconds=180,
+        )
+        self.assertEqual(slots[1]["state"], "stale")
+        self.assertEqual(slots[1]["resource_state"], "traffic")
+        self.assertEqual(slots[1]["call_state"], "stale")
+        self.assertEqual(slots[1]["gssi"], "90631")
 
     def test_non_group_call_keeps_peer_as_endpoint_not_guessed_role(self):
         rows = [{

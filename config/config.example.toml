@@ -59,6 +59,18 @@ sdecoder_path = "/tetra/bin/sdecoder"
 queue_chunks = 24
 log_path = "/var/lib/tetra-pi/audio.log"
 
+[recording]
+enabled = true
+input_directory = "/var/lib/tetra-pi/in"
+output_directory = "/var/lib/tetra-pi/recordings"
+database_path = "/var/lib/tetra-pi/dashboard.sqlite3"
+group_file = "/var/lib/tetra-pi/TETRA_rec_gssi.txt"
+poll_interval_seconds = 2
+fallback_idle_seconds = 180
+bitrate_kbps = 24
+ffmpeg_path = "ffmpeg"
+ffprobe_path = "ffprobe"
+
 [icecast]
 enabled = false
 tls = false

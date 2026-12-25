@@ -10,6 +10,7 @@ import os
 import pty
 import select
 import signal
+import sqlite3
 import socket
 import struct
 import sys
@@ -31,8 +32,11 @@ def _load_settings(config_path: str) -> dict:
     if not isinstance(settings, dict):
         raise ValueError("Bahagian [telive] mesti table TOML.")
     audio = raw.get("audio", {})
+    recording = raw.get("recording", {})
     if not isinstance(audio, dict):
         raise ValueError("Bahagian [audio] mesti table TOML.")
+    if not isinstance(recording, dict):
+        raise ValueError("Bahagian [recording] mesti table TOML.")
     audio_mode = audio.get("mode", "single")
     audio_channels = audio.get("channels", 2 if audio_mode == "stereo2" else 1)
     if audio_mode not in {"single", "stereo2"}:
@@ -66,11 +70,31 @@ def _load_settings(config_path: str) -> dict:
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= float(timeout) <= 300:
         raise ValueError("telive.startup_timeout_seconds mesti antara 1 hingga 300.")
 
+    recording_enabled = recording.get("enabled", True)
+    if not isinstance(recording_enabled, bool):
+        raise ValueError("recording.enabled mesti true atau false.")
+    recording_idle = recording.get("fallback_idle_seconds", 180)
+    if (
+        isinstance(recording_idle, bool) or not isinstance(recording_idle, int)
+        or not 30 <= recording_idle <= 3600
+    ):
+        raise ValueError("recording.fallback_idle_seconds mesti antara 30 hingga 3600.")
+    rec_gssi_file = recording.get("group_file", "/var/lib/tetra-pi/TETRA_rec_gssi.txt")
+    database_path = recording.get("database_path", "/var/lib/tetra-pi/dashboard.sqlite3")
+    if not isinstance(rec_gssi_file, str) or not rec_gssi_file:
+        raise ValueError("recording.group_file mesti path string.")
+    if not isinstance(database_path, str) or not database_path:
+        raise ValueError("recording.database_path mesti path string.")
+
     return {
         "rxx_path": Path(get_string("rxx_path", "/opt/tetra-pi/upstream/telive-2/rxx")).expanduser(),
         "working_directory": Path(get_string("working_directory", "/opt/tetra-pi/upstream/telive-2")).expanduser(),
         "port": port,
         "out_dir": Path(get_string("out_dir", "/var/lib/tetra-pi/in")).expanduser(),
+        "rec_gssi_file": Path(rec_gssi_file).expanduser(),
+        "database_path": Path(database_path).expanduser(),
+        "recording_enabled": recording_enabled,
+        "recording_idle": recording_idle,
         "log_file": Path(get_string("log_file", "/var/lib/tetra-pi/telive.log")).expanduser(),
         "console_log": Path(get_string("console_log", "/var/lib/tetra-pi/telive-console.log")).expanduser(),
         "rows": rows,
@@ -103,6 +127,73 @@ def _handle_signal(signum: int, _frame: object) -> None:
         except ProcessLookupError:
             pass
 
+def _sync_recording_groups(database: Path, destination: Path) -> list[str]:
+    """Export the dashboard REC selection for the Telive C recorder."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    values: list[str] = []
+    if database.is_file():
+        try:
+            with sqlite3.connect(database, timeout=5) as connection:
+                values = [
+                    str(row[0]) for row in connection.execute(
+                        "SELECT gssi FROM recording_groups ORDER BY CAST(gssi AS INTEGER)"
+                    ).fetchall()
+                ]
+        except sqlite3.Error as exc:
+            LOG.warning("Tidak dapat membaca REC GSSI daripada SQLite: %s", exc)
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    temporary.write_text("".join(value + chr(10) for value in values), encoding="ascii")
+    os.replace(temporary,destination)
+    return values
+
+
+def _recover_interrupted_recordings(out_dir: Path, database: Path, selected: set[str]) -> int:
+    """Recover non-empty .tmp raw TRA files left by a previous Telive process."""
+    if not database.is_file():
+        return 0
+    recovered = 0
+    for temporary in out_dir.glob("traffic_*.tmp"):
+        try:
+            usage = str(int(temporary.stem.rsplit("_",1)[-1]))
+            if temporary.stat().st_size <= 0:
+                temporary.unlink(missing_ok=True)
+                continue
+            with sqlite3.connect(database,timeout=5) as connection:
+                connection.row_factory = sqlite3.Row
+                row = connection.execute(
+                    """
+                    SELECT gssi,raw_ssi_1,raw_ssi_2,call_identifier
+                    FROM calls WHERE receiver_id='1' AND usage_id=?
+                    ORDER BY started_at DESC LIMIT 1
+                    """,
+                    (usage,),
+                ).fetchone()
+            if row is None or str(row["gssi"] or "") not in selected:
+                continue
+            identities = [str(row["raw_ssi_1"] or "0"),str(row["raw_ssi_2"] or "0")]
+            gssi = str(row["gssi"])
+            if gssi not in identities:
+                identities.insert(0,gssi)
+            identities = (identities+["0","0","0"])[:3]
+            timestamp = time.strftime("%Y%m%d_%H%M%S",time.localtime(temporary.stat().st_mtime))
+            cid = int(row["call_identifier"] or 0)
+            destination = out_dir / (
+                f"traffic_{timestamp}_idx{usage}_callid{cid}_"
+                f"{identities[0]}_{identities[1]}_{identities[2]}.out"
+            )
+            if destination.exists():
+                destination = destination.with_name(
+                    destination.stem+f"_recovered{int(temporary.stat().st_mtime)}.out"
+                )
+            os.replace(temporary,destination)
+            recovered += 1
+            LOG.warning("Rakaman sementara dipulihkan selepas restart: %s",destination.name)
+        except (OSError,ValueError,sqlite3.Error) as exc:
+            LOG.warning("Gagal memulihkan %s: %s",temporary,exc)
+    return recovered
+
+
+
 
 def run(config_path: str) -> int:
     global _CHILD_PID, _STOP
@@ -114,6 +205,16 @@ def run(config_path: str) -> int:
         raise FileNotFoundError(f"Direktori Telive tidak dijumpai: {settings['working_directory']}")
 
     settings["out_dir"].mkdir(parents=True, exist_ok=True)
+    if settings["recording_enabled"]:
+        selected_gssis = set(_sync_recording_groups(
+            settings["database_path"],settings["rec_gssi_file"]
+        ))
+        _recover_interrupted_recordings(
+            settings["out_dir"],settings["database_path"],selected_gssis
+        )
+    else:
+        settings["rec_gssi_file"].parent.mkdir(parents=True,exist_ok=True)
+        settings["rec_gssi_file"].write_text("",encoding="ascii")
     settings["log_file"].parent.mkdir(parents=True, exist_ok=True)
     settings["console_log"].parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
@@ -131,6 +232,8 @@ def run(config_path: str) -> int:
         "TETRA_PORT": str(settings["port"]),
         "TETRA_OUTDIR": str(settings["out_dir"]),
         "TETRA_LOGFILE": str(settings["log_file"]),
+        "TETRA_REC_GSSI_FILE": str(settings["rec_gssi_file"]),
+        "TETRA_REC_TIMEOUT": str(settings["recording_idle"]),
         "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/tetra/bin",
     })
     if settings["audio_mode"] == "stereo2":

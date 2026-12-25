@@ -19,21 +19,29 @@ from typing import Any
 
 _LINE_PREFIX = re.compile(r"^(?P<date>\d{8}) (?P<time>\d{2}:\d{2}:\d{2}) (?P<body>.*)$")
 _FIELD = re.compile(r"(?:^|\s)([A-Z][A-Z0-9_]*):\s*([^\s]+)")
+_FUNCTION = re.compile(r"(?:^|\s)FUNC:(.*?)(?=\s+[A-Z][A-Z0-9_]*:|$)")
 _CALL_STATES = {
     "DSETUPDEC": "setup",
     "D-SETUP": "setup",
     "DCONNECTDEC": "connected",
     "D-CONNECT": "connected",
     "DTXGRANTDEC": "active",
+    "D-TX GRANTED": "active",
+    "DRELEASEDEC": "released",
     "D-RELEASE": "released",
 }
+_CALL_REUSE_GAP_SECONDS = 180
 _DESCRIPTIONS = {
     "DSETUPDEC": "Decoded call setup signalling",
     "D-SETUP": "TETRA call setup",
     "DCONNECTDEC": "Decoded call connection signalling",
     "D-CONNECT": "TETRA call connected",
     "DTXGRANTDEC": "Transmit grant signalling",
+    "D-TX GRANTED": "Transmit grant signalling",
+    "D-TX CEASED": "Transmission ended",
+    "DRELEASEDEC": "TETRA call released",
     "D-RELEASE": "TETRA call released",
+    "AACH": "Access assignment / timeslot resource state",
     "SDSDEC": "Short Data Service signalling",
     "NETINFO": "Network information",
     "NETINFO1": "Network information",
@@ -90,7 +98,8 @@ def parse_telive_log_line(line: str) -> TeliveEvent | None:
         return None
     body = match.group("body")
     fields = {key: value for key, value in _FIELD.findall(body)}
-    function = fields.get("FUNC", "")
+    function_match = _FUNCTION.search(body)
+    function = function_match.group(1).strip() if function_match else fields.get("FUNC", "")
     if not function:
         return None
     try:
@@ -175,7 +184,9 @@ def _insert_frame(connection: sqlite3.Connection, event: TeliveEvent, event_key:
         key: event.fields[key]
         for key in (
             "IDT", "SSI", "SSI2", "IDX", "ENCR", "RX", "CID",
-            "TXGRANT", "TN", "MCC", "MNC", "LA", "DLF", "ULF",
+            "TXGRANT", "TXPERM", "ENCC", "T310", "CALLOWN",
+            "DCAUSE", "NID", "TN", "DL_USAGE", "UL_USAGE",
+            "MCC", "MNC", "LA", "DLF", "ULF",
         )
         if key in event.fields
     }
@@ -244,113 +255,253 @@ def _match_group(
     return None
 
 
+def _call_key(event: TeliveEvent) -> str | None:
+    """Return a receiver-local usage key; RX+IDX is not a permanent session ID."""
+    receiver = _normalise_numeric_id(event.fields.get("RX"))
+    usage = _normalise_numeric_id(event.fields.get("IDX"))
+    if receiver is not None and usage is not None:
+        return f"RX{receiver}-IDX{usage}"
+    return event.call_id
+
+
+def _event_timeslot(event: TeliveEvent) -> str | None:
+    value = _normalise_numeric_id(event.fields.get("TN"))
+    return value if value in {"1","2","3","4"} else None
+
+
+def _match_group(
+    connection: sqlite3.Connection,
+    candidates: list[str],
+    mcc: str | None,
+    mnc: str | None,
+) -> tuple[str, str | None, str | None] | None:
+    for candidate in candidates:
+        if mcc is not None and mnc is not None:
+            row = connection.execute(
+                """
+                SELECT gssi, mcc, mnc FROM groups
+                WHERE gssi=? AND mcc=? AND mnc=? LIMIT 1
+                """,
+                (candidate, mcc, mnc),
+            ).fetchone()
+        else:
+            rows = connection.execute(
+                "SELECT gssi, mcc, mnc FROM groups WHERE gssi=? LIMIT 2",
+                (candidate,),
+            ).fetchall()
+            row = rows[0] if len(rows) == 1 else None
+        if row is not None:
+            return row[0], row[1], row[2]
+    return None
+
+
+
+def _find_active_usage(
+    connection: sqlite3.Connection,
+    *,
+    receiver_id: str | None,
+    usage_id: str | None,
+    timeslot: str | None,
+) -> sqlite3.Row | None:
+    if not receiver_id or not usage_id:
+        return None
+    rows = connection.execute(
+        """
+        SELECT * FROM calls
+        WHERE receiver_id=? AND usage_id=?
+          AND state IN ('setup','connected','active')
+          AND (? IS NULL OR timeslot=?)
+        ORDER BY started_at DESC LIMIT 2
+        """,
+        (receiver_id,usage_id,timeslot,timeslot),
+    ).fetchall()
+    return rows[0] if len(rows)==1 else None
+
+
+def _find_active_group_on_slot(
+    connection: sqlite3.Connection,
+    *,
+    receiver_id: str | None,
+    timeslot: str | None,
+    gssi: str | None,
+) -> sqlite3.Row | None:
+    if not receiver_id or not gssi:
+        return None
+    rows = connection.execute(
+        """
+        SELECT * FROM calls
+        WHERE receiver_id=?
+          AND (? IS NULL OR timeslot=?)
+          AND state IN ('setup','connected','active')
+          AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
+        ORDER BY started_at DESC LIMIT 2
+        """,
+        (receiver_id,timeslot,timeslot,gssi,gssi,gssi),
+    ).fetchall()
+    return rows[0] if len(rows)==1 else None
+
+
+def _mark_call_stale(
+    connection: sqlite3.Connection, call: sqlite3.Row, *, reason: str
+) -> None:
+    connection.execute(
+        """
+        UPDATE calls
+        SET state='stale', end_reason=?,
+            ended_at=COALESCE(last_event_at,started_at)
+        WHERE id=?
+        """,
+        (reason,call["id"]),
+    )
+
+
+def _update_aach(connection: sqlite3.Connection, event: TeliveEvent) -> None:
+    receiver_id = _normalise_numeric_id(event.fields.get("RX"))
+    timeslot = _event_timeslot(event)
+    if not receiver_id or not timeslot:
+        return
+    try:
+        dl_usage = int(event.fields["DL_USAGE"]) if "DL_USAGE" in event.fields else None
+        ul_usage = int(event.fields["UL_USAGE"]) if "UL_USAGE" in event.fields else None
+    except (TypeError,ValueError):
+        return
+    connection.execute(
+        """
+        INSERT INTO timeslot_resources(
+            receiver_id,timeslot,dl_usage,ul_usage,received_at
+        ) VALUES (?,?,?,?,?)
+        ON CONFLICT(receiver_id,timeslot) DO UPDATE SET
+            dl_usage=excluded.dl_usage,
+            ul_usage=excluded.ul_usage,
+            received_at=excluded.received_at
+        """,
+        (receiver_id,timeslot,dl_usage,ul_usage,event.received_at),
+    )
+
+
 def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
-    state = _CALL_STATES.get(event.function)
-    call_id = _call_key(event)
+    function = event.function
+    if function == "AACH":
+        _update_aach(connection,event)
+        return
+
+    receiver_id = _normalise_numeric_id(event.fields.get("RX"))
+    usage_id = _normalise_numeric_id(event.fields.get("IDX"))
+    timeslot = _event_timeslot(event)
+    observed_ssi = _normalise_numeric_id(event.fields.get("SSI"))
+    call_identifier = _normalise_numeric_id(event.fields.get("CID"))
+    call_key = _call_key(event)
+
+    # D-TX CEASED closes the current talkspurt only, never the logical group call.
+    if function in {"D-TX CEASED","DTXCEASED"}:
+        active = _find_active_usage(
+            connection,receiver_id=receiver_id,usage_id=usage_id,timeslot=timeslot
+        )
+        if active is None:
+            active = _find_active_group_on_slot(
+                connection,receiver_id=receiver_id,timeslot=timeslot,gssi=observed_ssi
+            )
+        if active is not None:
+            connection.execute(
+                "UPDATE calls SET talkspurt_state='idle',last_event_at=? WHERE id=?",
+                (event.received_at,active["id"]),
+            )
+        return
+
+    state = _CALL_STATES.get(function)
     if state is None:
         return
 
-    active = None
-    if call_id is not None:
-        active = connection.execute(
-            """
-            SELECT id, state, raw_ssi_1, raw_ssi_2, call_type
-            FROM calls
-            WHERE source_call_id=? AND state IN ('setup', 'connected', 'active')
-            ORDER BY started_at DESC LIMIT 1
-            """,
-            (call_id,),
-        ).fetchone()
+    active = _find_active_usage(
+        connection,receiver_id=receiver_id,usage_id=usage_id,timeslot=timeslot
+    )
 
     if state == "released":
-        # Some Telive D-RELEASE events carry IDX:000 and no CID. The upstream
-        # decoder warns that SSI alone can refer to more than one usage index,
-        # so only close a call when RX + SSI + network context identify exactly
-        # one active record.
+        if active is None and receiver_id and call_identifier:
+            rows = connection.execute(
+                """
+                SELECT * FROM calls
+                WHERE receiver_id=? AND call_identifier=?
+                  AND state IN ('setup','connected','active')
+                  AND (? IS NULL OR timeslot=?)
+                ORDER BY started_at DESC LIMIT 2
+                """,
+                (receiver_id,call_identifier,timeslot,timeslot),
+            ).fetchall()
+            active = rows[0] if len(rows)==1 else None
         if active is None:
-            receiver_id = _normalise_numeric_id(event.fields.get("RX"))
-            release_ssi = _normalise_numeric_id(
-                event.fields.get("SSI") or event.fields.get("SSI2")
+            active = _find_active_group_on_slot(
+                connection,receiver_id=receiver_id,timeslot=timeslot,gssi=observed_ssi
             )
-            release_timeslot = _normalise_numeric_id(event.fields.get("TN"))
-            if release_timeslot is not None and int(release_timeslot) not in (1, 2, 3, 4):
-                release_timeslot = None
-            mcc = _network_code_decimal(event.fields.get("MCC"))
-            mnc = _network_code_decimal(event.fields.get("MNC"))
-            if mcc is None or mnc is None:
-                latest_mcc, latest_mnc = _latest_network_context(connection)
-                mcc = mcc or latest_mcc
-                mnc = mnc or latest_mnc
-            if receiver_id and release_ssi:
-                matches = connection.execute(
-                    """
-                    SELECT id FROM calls
-                    WHERE receiver_id=? AND state IN ('setup', 'connected', 'active')
-                      AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
-                      AND (? IS NULL OR mcc=?)
-                      AND (? IS NULL OR mnc=?)
-                      AND (? IS NULL OR timeslot=?)
-                    ORDER BY started_at DESC
-                    LIMIT 2
-                    """,
-                    (
-                        receiver_id, release_ssi, release_ssi, release_ssi,
-                        mcc, mcc, mnc, mnc, release_timeslot, release_timeslot,
-                    ),
-                ).fetchall()
-                if len(matches) == 1:
-                    active = matches[0]
         if active is not None:
             connection.execute(
                 """
-                UPDATE calls SET state='released', ended_at=?, encrypted=?
+                UPDATE calls
+                SET state='released',ended_at=?,last_event_at=?,encrypted=?,
+                    end_reason='d-release',talkspurt_state='idle',disconnect_cause=?
                 WHERE id=?
                 """,
-                (event.received_at, int(event.encrypted), active["id"]),
+                (
+                    event.received_at,event.received_at,int(event.encrypted),
+                    _normalise_numeric_id(event.fields.get("DCAUSE")),active["id"],
+                ),
             )
         return
 
-    if call_id is None:
+    if not call_key:
         return
 
-    # The upstream Telive output emits SSI values in separate D-SETUP and
-    # D-CONNECT records. Preserve observation order but do not label either
-    # value as caller/callee without a decoded role field.
+    # RX+IDX can be reused. A new D-SETUP after a long signalling gap or with
+    # a different CID starts another call-session instance; this is not a
+    # hard recording duration limit and never cuts a continuing TRA stream.
+    if state == "setup" and active is not None:
+        previous_time = active["last_event_at"] or active["started_at"]
+        try:
+            gap = (
+                datetime.fromisoformat(event.received_at)
+                - datetime.fromisoformat(str(previous_time))
+            ).total_seconds()
+        except (TypeError,ValueError):
+            gap = 0
+        cid_changed = bool(
+            call_identifier and active["call_identifier"]
+            and str(call_identifier)!=str(active["call_identifier"])
+        )
+        if cid_changed or gap > _CALL_REUSE_GAP_SECONDS:
+            _mark_call_stale(
+                connection,active,
+                reason="call-identifier-reused" if cid_changed else "usage-marker-reused",
+            )
+            active = None
+
     identities: list[str] = []
     if active is not None:
-        for existing in (active["raw_ssi_1"], active["raw_ssi_2"]):
-            normalized = _normalise_numeric_id(existing)
-            if normalized and normalized not in identities:
-                identities.append(normalized)
-    for field_name in ("SSI", "SSI2"):
-        normalized = _normalise_numeric_id(event.fields.get(field_name))
-        if normalized and normalized not in identities:
-            identities.append(normalized)
+        for existing in (active["raw_ssi_1"],active["raw_ssi_2"]):
+            value = _normalise_numeric_id(existing)
+            if value and value not in identities:
+                identities.append(value)
+    for field_name in ("SSI","SSI2"):
+        value = _normalise_numeric_id(event.fields.get(field_name))
+        if value and value not in identities:
+            identities.append(value)
     identities = identities[:2]
     raw_ssi_1 = identities[0] if identities else None
-    raw_ssi_2 = identities[1] if len(identities) > 1 else None
+    raw_ssi_2 = identities[1] if len(identities)>1 else None
 
     mcc = _network_code_decimal(event.fields.get("MCC"))
     mnc = _network_code_decimal(event.fields.get("MNC"))
     if mcc is None or mnc is None:
-        latest_mcc, latest_mnc = _latest_network_context(connection)
+        latest_mcc,latest_mnc = _latest_network_context(connection)
         mcc = mcc or latest_mcc
         mnc = mnc or latest_mnc
-
-    group = _match_group(connection, identities, mcc, mnc)
+    group = _match_group(connection,identities,mcc,mnc)
     gssi = group[0] if group else None
     if group:
-        mcc, mnc = group[1], group[2]
-
+        mcc,mnc = group[1],group[2]
     call_type = "group" if gssi else (
         active["call_type"] if active is not None else "signalling"
     )
-    receiver_id = _normalise_numeric_id(event.fields.get("RX"))
-    usage_id = _normalise_numeric_id(event.fields.get("IDX"))
     address_type = _normalise_numeric_id(event.fields.get("IDT"))
-    timeslot = _normalise_numeric_id(event.fields.get("TN"))
-    if timeslot is not None and int(timeslot) not in (1, 2, 3, 4):
-        timeslot = None
     event_dlf = event.fields.get("DLF")
     main_carrier = (
         int(event_dlf) if event_dlf and event_dlf.isdigit()
@@ -359,71 +510,126 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     priority = _normalise_numeric_id(
         event.fields.get("PRIO") or event.fields.get("PRIORITY")
     ) or "0"
+    call_timeout = _normalise_numeric_id(event.fields.get("T310"))
+    call_ownership = _normalise_numeric_id(event.fields.get("CALLOWN"))
 
     if active is not None:
         connection.execute(
             """
             UPDATE calls SET
-                state=CASE
-                    WHEN state IN ('connected', 'active') AND ?='setup' THEN state
-                    ELSE ?
-                END,
-                encrypted=?,
-                receiver_id=COALESCE(?, receiver_id),
-                usage_id=COALESCE(?, usage_id),
-                address_type=COALESCE(?, address_type),
-                timeslot=COALESCE(?, timeslot),
-                raw_ssi_1=COALESCE(?, raw_ssi_1),
-                raw_ssi_2=COALESCE(?, raw_ssi_2),
-                gssi=COALESCE(?, gssi),
-                mcc=COALESCE(?, mcc),
-                mnc=COALESCE(?, mnc),
-                main_carrier=COALESCE(?, main_carrier),
+                state=CASE WHEN state IN ('connected','active') AND ?='setup'
+                           THEN state ELSE ? END,
+                encrypted=?,receiver_id=COALESCE(?,receiver_id),
+                usage_id=COALESCE(?,usage_id),address_type=COALESCE(?,address_type),
+                timeslot=COALESCE(?,timeslot),raw_ssi_1=COALESCE(?,raw_ssi_1),
+                raw_ssi_2=COALESCE(?,raw_ssi_2),gssi=COALESCE(?,gssi),
+                mcc=COALESCE(?,mcc),mnc=COALESCE(?,mnc),
+                main_carrier=COALESCE(?,main_carrier),
                 call_type=CASE WHEN ?='group' THEN 'group' ELSE call_type END,
-                priority=MAX(priority, ?)
+                priority=MAX(priority,?),call_identifier=COALESCE(?,call_identifier),
+                call_timeout=COALESCE(?,call_timeout),
+                call_ownership=COALESCE(?,call_ownership),
+                talkspurt_state=CASE WHEN ?='active' THEN 'active' ELSE talkspurt_state END,
+                last_event_at=?
             WHERE id=?
             """,
             (
-                state, state, int(event.encrypted), receiver_id, usage_id,
-                address_type, timeslot, raw_ssi_1, raw_ssi_2, gssi, mcc, mnc,
-                main_carrier, call_type, int(priority), active["id"],
+                state,state,int(event.encrypted),receiver_id,usage_id,address_type,
+                timeslot,raw_ssi_1,raw_ssi_2,gssi,mcc,mnc,main_carrier,call_type,
+                int(priority),call_identifier,call_timeout,call_ownership,state,
+                event.received_at,active["id"],
             ),
         )
     else:
         connection.execute(
             """
             INSERT INTO calls(
-                source_call_id, call_type, started_at, encrypted, state,
-                receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2,
-                gssi, mcc, mnc, timeslot, main_carrier, priority
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(source_call_id, started_at) DO UPDATE SET
-                call_type=CASE
-                    WHEN excluded.call_type='group' THEN 'group'
-                    ELSE calls.call_type
-                END,
-                encrypted=excluded.encrypted,
-                state=excluded.state,
-                receiver_id=COALESCE(excluded.receiver_id, calls.receiver_id),
-                usage_id=COALESCE(excluded.usage_id, calls.usage_id),
-                address_type=COALESCE(excluded.address_type, calls.address_type),
-                raw_ssi_1=COALESCE(excluded.raw_ssi_1, calls.raw_ssi_1),
-                raw_ssi_2=COALESCE(excluded.raw_ssi_2, calls.raw_ssi_2),
-                gssi=COALESCE(excluded.gssi, calls.gssi),
-                mcc=COALESCE(excluded.mcc, calls.mcc),
-                mnc=COALESCE(excluded.mnc, calls.mnc),
-                timeslot=COALESCE(excluded.timeslot, calls.timeslot),
-                main_carrier=COALESCE(excluded.main_carrier, calls.main_carrier),
-                priority=MAX(calls.priority, excluded.priority)
+                source_call_id,call_type,started_at,last_event_at,encrypted,state,
+                receiver_id,usage_id,address_type,raw_ssi_1,raw_ssi_2,gssi,mcc,mnc,
+                timeslot,main_carrier,priority,call_identifier,call_timeout,
+                call_ownership,talkspurt_state
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(source_call_id,started_at) DO UPDATE SET
+                call_type=CASE WHEN excluded.call_type='group' THEN 'group' ELSE calls.call_type END,
+                encrypted=excluded.encrypted,state=excluded.state,
+                last_event_at=excluded.last_event_at,
+                receiver_id=COALESCE(excluded.receiver_id,calls.receiver_id),
+                usage_id=COALESCE(excluded.usage_id,calls.usage_id),
+                address_type=COALESCE(excluded.address_type,calls.address_type),
+                raw_ssi_1=COALESCE(excluded.raw_ssi_1,calls.raw_ssi_1),
+                raw_ssi_2=COALESCE(excluded.raw_ssi_2,calls.raw_ssi_2),
+                gssi=COALESCE(excluded.gssi,calls.gssi),
+                mcc=COALESCE(excluded.mcc,calls.mcc),
+                mnc=COALESCE(excluded.mnc,calls.mnc),
+                timeslot=COALESCE(excluded.timeslot,calls.timeslot),
+                main_carrier=COALESCE(excluded.main_carrier,calls.main_carrier),
+                priority=MAX(calls.priority,excluded.priority),
+                call_identifier=COALESCE(excluded.call_identifier,calls.call_identifier),
+                call_timeout=COALESCE(excluded.call_timeout,calls.call_timeout),
+                call_ownership=COALESCE(excluded.call_ownership,calls.call_ownership),
+                talkspurt_state=COALESCE(excluded.talkspurt_state,calls.talkspurt_state)
             """,
             (
-                call_id, call_type, event.received_at, int(event.encrypted), state,
-                receiver_id, usage_id, address_type, raw_ssi_1, raw_ssi_2,
-                gssi, mcc, mnc, timeslot, main_carrier, int(priority),
+                call_key,call_type,event.received_at,event.received_at,
+                int(event.encrypted),state,receiver_id,usage_id,address_type,
+                raw_ssi_1,raw_ssi_2,gssi,mcc,mnc,timeslot,main_carrier,
+                int(priority),call_identifier,call_timeout,call_ownership,
+                "active" if state=="active" else "unknown",
             ),
         )
 
+
+
+def _replay_recent_calls_from_frames(
+    connection: sqlite3.Connection, log_path: str, *, version: int = 2
+) -> int:
+    """Replay existing decoded frames once after call-session schema upgrades."""
+    current = connection.execute(
+        "SELECT version FROM telive_call_rebuild_state WHERE log_path=?",
+        (log_path,),
+    ).fetchone()
+    if current is not None and int(current[0]) >= version:
+        return 0
+    latest_start = connection.execute("SELECT MAX(started_at) FROM calls").fetchone()[0]
+    if latest_start:
+        rows = connection.execute(
+            """
+            SELECT received_at,frame_type,data,message FROM decoded_frames
+            WHERE received_at>=? ORDER BY id
+            """,
+            (latest_start,),
+        ).fetchall()
+    else:
+        rows = connection.execute(
+            "SELECT received_at,frame_type,data,message FROM decoded_frames ORDER BY id"
+        ).fetchall()
+    replayed = 0
+    for row in rows:
+        frame_type = str(row["frame_type"] or "")
+        if frame_type not in _CALL_STATES and frame_type not in {"D-TX CEASED","AACH"}:
+            continue
+        try:
+            fields = json.loads(row["data"] or "{}")
+        except (TypeError,json.JSONDecodeError):
+            fields = {}
+        event = TeliveEvent(
+            received_at=row["received_at"],
+            function=frame_type,
+            fields={str(key):str(value) for key,value in fields.items()},
+            raw=row["message"] or "",
+        )
+        _update_call(connection,event)
+        replayed += 1
+    connection.execute(
+        """
+        INSERT INTO telive_call_rebuild_state(log_path,version,completed_at)
+        VALUES (?,?,?)
+        ON CONFLICT(log_path) DO UPDATE SET
+            version=excluded.version,completed_at=excluded.completed_at
+        """,
+        (log_path,version,datetime.now().isoformat(timespec="seconds")),
+    )
+    return replayed
 
 
 def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
@@ -441,6 +647,11 @@ def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
         );
         CREATE TABLE IF NOT EXISTS telive_call_backfill_state (
             log_path TEXT PRIMARY KEY,
+            completed_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS telive_call_rebuild_state (
+            log_path TEXT PRIMARY KEY,
+            version INTEGER NOT NULL,
             completed_at TEXT NOT NULL
         );
         """
@@ -569,6 +780,7 @@ class TeliveLogCollector:
             connection.execute("PRAGMA busy_timeout=10000")
             _ensure_collector_tables(connection)
             _backfill_calls_from_frames(connection, log_path)
+            _replay_recent_calls_from_frames(connection, log_path)
             state = connection.execute(
                 "SELECT inode, byte_offset FROM telive_collector_state WHERE log_path=?",
                 (log_path,),

@@ -87,6 +87,11 @@ unapply_telive_compat_fix() {
   fi
 }
 
+unapply_telive_recording_patch() {
+  [ -f "$TELIVE_DIR/telive.c" ] || return 0
+  python3 "$ROOT_DIR/scripts/patch_telive_recording.py" reverse "$TELIVE_DIR/telive.c"
+}
+
 unapply_telive_stereo2_patch() {
   [ -f "$TELIVE_DIR/telive.c" ] || return 0
   python3 "$ROOT_DIR/scripts/patch_telive_stereo2.py" reverse "$TELIVE_DIR/telive.c"
@@ -157,6 +162,7 @@ unapply_tetra_rtlsdr_waterfall_patch
 unapply_osmo_tetra_timeslot_patch
 unapply_osmo_compat_fix
 unapply_telive_compat_fix
+unapply_telive_recording_patch
 unapply_telive_stereo2_patch
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
@@ -165,6 +171,7 @@ apply_osmo_compat_fix
 apply_osmo_tetra_timeslot_patch
 apply_telive_compat_fix
 apply_telive_stereo2_patch
+apply_telive_recording_patch
 apply_tetra_rtlsdr_waterfall_patch
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
@@ -201,7 +208,8 @@ install -m 0755 "$OSMO_DIR/src/tetra-rx" /usr/local/bin/tetra-rx
   echo "osmo-tetra timeslot metadata patch: 1"
   printf 'telive-2: '
   git -C "$TELIVE_DIR" rev-parse HEAD
-  printf 'tetra-pi telive stereo2 patch: 1\n'
+  echo "tetra-pi telive stereo2 patch: 1"
+  echo "tetra-pi telive REC GSSI raw-TRA patch: 1"
 } > "$BASE_DIR/UPSTREAM-VERSIONS.txt"
 
 printf '\nBuild selesai. Binary dipasang:\n'

@@ -16,6 +16,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +26,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from typing import Any
 
 from .telive_events import TeliveLogCollector
+from .recording import RecordingWorker, load_recording_settings
 from .receiver_events import ReceiverLogCollector, get_receiver_status
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -62,6 +64,8 @@ WATERFALL_URL = os.environ.get(
 ).rstrip("/")
 DB_PATH = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(DATA_DIR / "dashboard.sqlite3")))
 RECORDINGS_DIR = Path(os.environ.get("TETRA_PI_RECORDINGS_DIR", str(DATA_DIR / "recordings"))).resolve()
+CONFIG_PATH = Path(os.environ.get("TETRA_PI_CONFIG", "/etc/tetra-pi/config.toml"))
+REC_GSSI_FILE = Path(os.environ.get("TETRA_PI_REC_GSSI_FILE", str(DATA_DIR / "TETRA_rec_gssi.txt")))
 COOKIE_NAME = "tetra_pi_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 
@@ -76,6 +80,7 @@ _LOG_FILES = {
 app = FastAPI(title="Tetra-pi Dashboard", version="0.1.0")
 _TELIVE_COLLECTOR: TeliveLogCollector | None = None
 _RECEIVER_COLLECTOR: ReceiverLogCollector | None = None
+_RECORDER_WORKER: RecordingWorker | None = None
 
 
 def _collector_health(
@@ -93,9 +98,22 @@ def _collector_health(
     }
 
 
+def _sync_recording_gssi_file() -> None:
+    """Atomically publish REC GSSI selection for Telive's native recorder."""
+    REC_GSSI_FILE.parent.mkdir(parents=True, exist_ok=True)
+    values = list_recording_gssis(DB_PATH)
+    temporary = REC_GSSI_FILE.with_suffix(REC_GSSI_FILE.suffix + ".tmp")
+    temporary.write_text("".join(value + chr(10) for value in values), encoding="ascii")
+    os.replace(temporary, REC_GSSI_FILE)
+
+
 @app.on_event("startup")
 def _start_log_collectors() -> None:
-    global _TELIVE_COLLECTOR, _RECEIVER_COLLECTOR
+    global _TELIVE_COLLECTOR, _RECEIVER_COLLECTOR, _RECORDER_WORKER
+    try:
+        _sync_recording_gssi_file()
+    except OSError:
+        pass
     if os.environ.get("TETRA_PI_TELIVE_COLLECTOR_ENABLED", "1") == "1":
         if _TELIVE_COLLECTOR is None:
             _TELIVE_COLLECTOR = TeliveLogCollector(DB_PATH, DATA_DIR / "telive.log")
@@ -104,6 +122,13 @@ def _start_log_collectors() -> None:
         if _RECEIVER_COLLECTOR is None:
             _RECEIVER_COLLECTOR = ReceiverLogCollector(DB_PATH, DATA_DIR / "receiver.log")
         _RECEIVER_COLLECTOR.start()
+    if _RECORDER_WORKER is None:
+        try:
+            _RECORDER_WORKER = RecordingWorker(load_recording_settings(CONFIG_PATH))
+        except (OSError, ValueError) as exc:
+            print(f"Recorder worker tidak dimulakan: {exc}", file=sys.stderr)
+    if _RECORDER_WORKER is not None:
+        _RECORDER_WORKER.start()
 
 
 @app.on_event("shutdown")
@@ -112,6 +137,8 @@ def _stop_log_collectors() -> None:
         _TELIVE_COLLECTOR.stop()
     if _RECEIVER_COLLECTOR is not None:
         _RECEIVER_COLLECTOR.stop()
+    if _RECORDER_WORKER is not None:
+        _RECORDER_WORKER.stop()
 
 
 class LoginInput(BaseModel):
@@ -555,6 +582,13 @@ def toggle_recording(
     if not gssi.isdigit():
         raise HTTPException(status_code=422, detail="GSSI mesti nombor.")
     set_group_recording(DB_PATH, gssi=gssi, enabled=payload.enabled)
+    try:
+        _sync_recording_gssi_file()
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"REC disimpan tetapi senarai Telive tidak dapat dikemas kini: {exc}",
+        ) from exc
     return {"gssi": gssi, "rec": payload.enabled}
 
 
@@ -723,7 +757,20 @@ def calls(
 @app.get("/api/slots")
 def timeslot_status(request: Request) -> list[dict[str, Any]]:
     _require_login(request)
-    return build_timeslot_snapshot(calls(request, limit=16, active_only=True))
+    call_rows = calls(request, limit=100, active_only=True)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        resource_rows = [
+            dict(row) for row in connection.execute(
+                """
+                SELECT receiver_id,timeslot,dl_usage,ul_usage,received_at
+                FROM timeslot_resources ORDER BY receiver_id,timeslot
+                """
+            ).fetchall()
+        ]
+    return build_timeslot_snapshot(
+        call_rows, resource_rows, call_freshness_seconds=180.0
+    )
 
 
 @app.get("/api/frames")
