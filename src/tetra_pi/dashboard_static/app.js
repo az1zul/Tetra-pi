@@ -9,7 +9,7 @@
     waterfallSource: null, waterfallMinDb: -100, waterfallMaxDb: -25,
     editingUser: null, activeTab: "overview", toastTimer: null,
     livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
-    callsLoading: false
+    callsLoading: false, tttImportPayload: null
   };
 
   function escapeHtml(value) {
@@ -738,30 +738,79 @@
     }
   }
 
-  async function importSelectedFiles() {
-    if (!state.admin) return;
+  function clearTttImportPreview(message = "Fail berubah. Sila sahkan semula sebelum import.") {
+    state.tttImportPayload = null;
+    $("#run-import").disabled = true;
+    $("#import-message").textContent = message;
+  }
+
+  async function readSelectedTttFiles() {
     const readFile = async selector => {
       const file = $(selector).files[0];
       return file ? await file.text() : null;
     };
+    const payload = {
+      gssi_text: await readFile("#import-gssi"),
+      ssi_text: await readFile("#import-ssi"),
+      rec_gssi_text: await readFile("#import-rec"),
+      mcc_text: await readFile("#import-mcc"),
+      status_codes_text: await readFile("#import-status"),
+      unknown_protocols_text: await readFile("#import-sds")
+    };
+    if (Object.values(payload).every(value => value === null)) {
+      throw new Error("Pilih sekurang-kurangnya satu fail TTT.");
+    }
+    return payload;
+  }
+
+  async function previewSelectedFiles() {
+    if (!state.admin) return;
+    $("#run-import").disabled = true;
+    state.tttImportPayload = null;
     try {
-      const payload = {
-        gssi_text: await readFile("#import-gssi"),
-        ssi_text: await readFile("#import-ssi"),
-        rec_gssi_text: await readFile("#import-rec")
-      };
-      if (!payload.gssi_text && !payload.ssi_text && !payload.rec_gssi_text) {
-        throw new Error("Pilih sekurang-kurangnya satu fail TTT.");
-      }
-      const result = await api("/api/ttt/import", { method: "POST", body: JSON.stringify(payload) });
-      $("#import-message").textContent = "Imported: " + result.groups + " groups, " + result.users +
-        " users, " + result.recording_groups + " REC groups.";
-      showToast("TTT import completed.");
-      await loadGroups();
-      await loadUsers();
+      const payload = await readSelectedTttFiles();
+      const result = await api("/api/ttt/validate", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      state.tttImportPayload = payload;
+      $("#run-import").disabled = false;
+      const summary = [
+        result.groups + " GSSI",
+        result.users + " SSI",
+        result.recording_groups + " REC GSSI",
+        result.mcc + " MCC",
+        result.status_codes + " status codes",
+        result.unknown_protocols + " SDS protocols"
+      ];
+      $("#import-message").textContent = "Validation OK · " + summary.join(" · ");
+      showToast("TTT files validated. Semak jumlah sebelum import.");
     } catch (error) {
       $("#import-message").textContent = error.message;
       showToast(error.message, true);
+    }
+  }
+
+  async function importSelectedFiles() {
+    if (!state.admin || !state.tttImportPayload) return;
+    $("#run-import").disabled = true;
+    try {
+      const result = await api("/api/ttt/import", {
+        method: "POST", body: JSON.stringify(state.tttImportPayload)
+      });
+      state.tttImportPayload = null;
+      $("#import-message").textContent = "Imported: " + result.groups + " GSSI, " +
+        result.users + " SSI, " + result.recording_groups + " REC, " +
+        result.mcc + " MCC, " + result.status_codes + " status codes, " +
+        result.unknown_protocols + " SDS protocols.";
+      showToast("TTT import completed.");
+      await loadGroups();
+      await loadUsers();
+      state.mccNames = await api("/api/mcc");
+    } catch (error) {
+      $("#import-message").textContent = error.message;
+      showToast(error.message, true);
+    } finally {
+      $("#run-import").disabled = true;
     }
   }
 
@@ -773,16 +822,45 @@
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function exportTtt() {
     if (!state.admin) return;
-    if (!confirm("Sediakan fail TTT untuk dimuat turun? Export tidak mengubah folder TTT. Hentikan TTT dahulu sebelum menggantikan fail GSSI/SSI/REC di folder program TTT.")) return;
     try {
+      const filename = $("#export-ttt-file").value;
       const result = await api("/api/ttt/export");
-      for (const [filename, content] of Object.entries(result)) downloadText(filename, content);
-      showToast("TTT export files prepared.");
+      if (!(filename in result)) throw new Error("Fail TTT yang dipilih tidak tersedia.");
+      downloadText(filename, result[filename]);
+      showToast(filename + " prepared for download.");
+    } catch (error) { showToast(error.message, true); }
+  }
+
+  async function exportTttAll() {
+    if (!state.admin) return;
+    try {
+      const response = await fetch("/api/ttt/export.zip", {
+        credentials: "same-origin",
+        headers: { "Accept": "application/zip" }
+      });
+      if (response.status === 401) {
+        showLogin();
+        throw new Error("Sesi telah tamat. Sila log masuk semula.");
+      }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "TTT export failed (" + response.status + ").");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "tetra-pi-ttt-export.zip";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Full TTT export ZIP prepared.");
     } catch (error) { showToast(error.message, true); }
   }
 
@@ -863,8 +941,16 @@
       $("#ttt-import-panel").scrollIntoView({ behavior: "smooth", block: "center" });
     });
     $("#close-import-panel").addEventListener("click", () => $("#ttt-import-panel").classList.add("hidden"));
+    $("#preview-import").addEventListener("click", previewSelectedFiles);
     $("#run-import").addEventListener("click", importSelectedFiles);
+    [
+      "#import-gssi", "#import-ssi", "#import-rec",
+      "#import-mcc", "#import-status", "#import-sds"
+    ].forEach(selector => {
+      $(selector).addEventListener("change", () => clearTttImportPreview());
+    });
     $("#export-ttt-button").addEventListener("click", exportTtt);
+    $("#export-ttt-all-button").addEventListener("click", exportTttAll);
   }
 
   async function start() {
