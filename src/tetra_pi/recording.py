@@ -333,16 +333,16 @@ class RecordingWorker:
                     """
                     INSERT OR IGNORE INTO recordings(
                         call_id,gssi,file_path,format,started_at,duration_seconds,
-                        size_bytes,state,source_file,source_call_id,from_issi,
-                        receiver_id,usage_id,timeslot,end_reason
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        size_bytes,state,source_file,source_call_id,call_identifier,
+                        from_issi,receiver_id,usage_id,timeslot,end_reason
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """,
                     (
                         metadata["call_id"],metadata["gssi"],str(target),"mp3",
                         metadata["started_at"],duration,size,"complete",
-                        raw_file.name,metadata["source_call_id"],metadata["from_issi"],
-                        metadata["receiver_id"],metadata["usage_id"],metadata["timeslot"],
-                        metadata["end_reason"],
+                        raw_file.name,metadata["source_call_id"],metadata["call_identifier"],
+                        metadata["from_issi"],metadata["receiver_id"],metadata["usage_id"],
+                        metadata["timeslot"],metadata["end_reason"],
                     ),
                 )
                 connection.commit()
