@@ -272,7 +272,12 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             release_ssi = _normalise_numeric_id(
                 event.fields.get("SSI") or event.fields.get("SSI2")
             )
-            mcc, mnc = _latest_network_context(connection)
+            mcc = _network_code_decimal(event.fields.get("MCC"))
+            mnc = _network_code_decimal(event.fields.get("MNC"))
+            if mcc is None or mnc is None:
+                latest_mcc, latest_mnc = _latest_network_context(connection)
+                mcc = mcc or latest_mcc
+                mnc = mnc or latest_mnc
             if receiver_id and release_ssi:
                 matches = connection.execute(
                     """
