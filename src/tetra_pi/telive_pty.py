@@ -70,6 +70,7 @@ def _load_settings(config_path: str) -> dict:
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= float(timeout) <= 300:
         raise ValueError("telive.startup_timeout_seconds mesti antara 1 hingga 300.")
 
+    out_dir_value = Path(get_string("out_dir", "/var/lib/tetra-pi/in")).expanduser()
     recording_enabled = recording.get("enabled", True)
     if not isinstance(recording_enabled, bool):
         raise ValueError("recording.enabled mesti true atau false.")
@@ -79,8 +80,8 @@ def _load_settings(config_path: str) -> dict:
         or not 30 <= recording_idle <= 3600
     ):
         raise ValueError("recording.fallback_idle_seconds mesti antara 30 hingga 3600.")
-    rec_gssi_file = recording.get("group_file", "/var/lib/tetra-pi/TETRA_rec_gssi.txt")
-    database_path = recording.get("database_path", "/var/lib/tetra-pi/dashboard.sqlite3")
+    rec_gssi_file = recording.get("group_file", str(out_dir_value.parent / "TETRA_rec_gssi.txt"))
+    database_path = recording.get("database_path", str(out_dir_value.parent / "dashboard.sqlite3"))
     if not isinstance(rec_gssi_file, str) or not rec_gssi_file:
         raise ValueError("recording.group_file mesti path string.")
     if not isinstance(database_path, str) or not database_path:
@@ -90,7 +91,7 @@ def _load_settings(config_path: str) -> dict:
         "rxx_path": Path(get_string("rxx_path", "/opt/tetra-pi/upstream/telive-2/rxx")).expanduser(),
         "working_directory": Path(get_string("working_directory", "/opt/tetra-pi/upstream/telive-2")).expanduser(),
         "port": port,
-        "out_dir": Path(get_string("out_dir", "/var/lib/tetra-pi/in")).expanduser(),
+        "out_dir": out_dir_value,
         "rec_gssi_file": Path(rec_gssi_file).expanduser(),
         "database_path": Path(database_path).expanduser(),
         "recording_enabled": recording_enabled,
