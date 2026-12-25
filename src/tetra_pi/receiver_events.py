@@ -229,9 +229,12 @@ def get_receiver_status(
     *,
     now: datetime | None = None,
     sync_timeout_seconds: float = 15.0,
+    log_file: str | Path | None = None,
 ) -> dict[str, object]:
     """Return LOCKED only for a recent verified sync event; never infer from RSSI."""
     now = now or datetime.now(timezone.utc)
+    source_log = Path(log_file).expanduser() if log_file is not None else None
+    source_log_available = source_log.is_file() if source_log is not None else None
     with sqlite3.connect(database, timeout=10) as connection:
         connection.row_factory = sqlite3.Row
         _ensure_receiver_tables(connection)
@@ -266,4 +269,6 @@ def get_receiver_status(
         "sync_age_seconds": round(sync_age, 1) if sync_age is not None else None,
         "crc_ok_count": int(row["crc_ok_count"]) if row else 0,
         "crc_error_count": int(row["crc_error_count"]) if row else 0,
+        "source_log_path": str(source_log) if source_log is not None else None,
+        "source_log_available": source_log_available,
     }
