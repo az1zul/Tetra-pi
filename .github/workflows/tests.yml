@@ -52,19 +52,20 @@ jobs:
           import sys
           path = Path(sys.argv[1])
           source = path.read_text()
-          anchor = '#include "telive_receiver.h"\n'
-          declarations = (
-              anchor
-              + '\n/* Forward declarations required by GCC 14 before their definitions below. */\n'
-              + 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);\n'
-              + 'int get_scan_range(char *list,int item);\n'
-          )
+          anchor = '#include "telive_receiver.h"'
+          nl = chr(10)
           if 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);' not in source:
               if anchor not in source:
                   raise SystemExit("Telive include anchor not found")
+              declarations = (
+                  anchor + nl + nl
+                  + '/* Forward declarations required by GCC 14 before their definitions below. */' + nl
+                  + 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);' + nl
+                  + 'int get_scan_range(char *list,int item);'
+              )
               source = source.replace(anchor, declarations, 1)
               path.write_text(source)
-          PY
+          PYPY
           python3 scripts/patch_telive_stereo2.py apply "$TELIVE"
           python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
       - name: Compile patched Telive
