@@ -9,14 +9,22 @@ from typing import Any
 
 from .ttt_compat import (
     GSSIRecord,
+    MCCRecord,
     SSIRecord,
+    StatusCodeRecord,
+    UnknownProtocolRecord,
     export_gssi,
+    export_mcc,
     export_rec_gssi,
     export_ssi,
+    export_status_codes,
+    export_unknown_protocols,
     parse_gssi,
     parse_mcc,
     parse_rec_gssi,
     parse_ssi,
+    parse_status_codes,
+    parse_unknown_protocols,
 )
 
 _SCHEMA = """
@@ -57,6 +65,28 @@ CREATE TABLE IF NOT EXISTS mcc_reference (
 );
 
 CREATE INDEX IF NOT EXISTS idx_mcc_reference_code ON mcc_reference(mcc);
+
+CREATE TABLE IF NOT EXISTS status_code_reference (
+    row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mcc TEXT NOT NULL,
+    mnc TEXT NOT NULL,
+    status_code TEXT NOT NULL,
+    message TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_status_code_lookup
+    ON status_code_reference(mcc, mnc, status_code);
+
+CREATE TABLE IF NOT EXISTS unknown_sds_protocol_reference (
+    row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    mcc TEXT NOT NULL,
+    mnc TEXT NOT NULL,
+    protocol_id TEXT NOT NULL,
+    binary_parameters TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_unknown_sds_lookup
+    ON unknown_sds_protocol_reference(mcc, mnc, protocol_id);
 
 CREATE TABLE IF NOT EXISTS calls (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -304,17 +334,67 @@ def list_mcc_names(database: str | Path, mcc: str | None = None) -> list[dict[st
         return [{"mcc": row["mcc"], "label": row["label"]} for row in rows]
 
 
+def validate_ttt_import(
+    *,
+    gssi_text: str | None = None,
+    ssi_text: str | None = None,
+    rec_gssi_text: str | None = None,
+    mcc_text: str | None = None,
+    status_codes_text: str | None = None,
+    unknown_protocols_text: str | None = None,
+) -> dict[str, int]:
+    """Parse every selected TTT file without writing to the database."""
+    groups = parse_gssi(gssi_text) if gssi_text is not None else None
+    users = parse_ssi(ssi_text) if ssi_text is not None else None
+    rec_gssis = parse_rec_gssi(rec_gssi_text) if rec_gssi_text is not None else None
+    mcc_records = parse_mcc(mcc_text) if mcc_text is not None else None
+    status_codes = parse_status_codes(status_codes_text) if status_codes_text is not None else None
+    unknown_protocols = (
+        parse_unknown_protocols(unknown_protocols_text)
+        if unknown_protocols_text is not None else None
+    )
+    if all(value is None for value in (
+        groups, users, rec_gssis, mcc_records, status_codes, unknown_protocols
+    )):
+        raise ValueError("Pilih sekurang-kurangnya satu fail TTT.")
+    return {
+        "groups": len(groups) if groups is not None else 0,
+        "users": len(users) if users is not None else 0,
+        "recording_groups": len(rec_gssis) if rec_gssis is not None else 0,
+        "mcc": len(mcc_records) if mcc_records is not None else 0,
+        "status_codes": len(status_codes) if status_codes is not None else 0,
+        "unknown_protocols": len(unknown_protocols) if unknown_protocols is not None else 0,
+    }
+
+
 def import_ttt_records(
     database: str | Path,
     *,
     gssi_text: str | None = None,
     ssi_text: str | None = None,
     rec_gssi_text: str | None = None,
+    mcc_text: str | None = None,
+    status_codes_text: str | None = None,
+    unknown_protocols_text: str | None = None,
 ) -> dict[str, int]:
-    """Validate all provided text first, then merge it in one DB transaction."""
+    """Validate all selected text first, then apply the complete import atomically."""
+    counts = validate_ttt_import(
+        gssi_text=gssi_text,
+        ssi_text=ssi_text,
+        rec_gssi_text=rec_gssi_text,
+        mcc_text=mcc_text,
+        status_codes_text=status_codes_text,
+        unknown_protocols_text=unknown_protocols_text,
+    )
     groups = parse_gssi(gssi_text) if gssi_text is not None else None
     users = parse_ssi(ssi_text) if ssi_text is not None else None
     rec_gssis = parse_rec_gssi(rec_gssi_text) if rec_gssi_text is not None else None
+    mcc_records = parse_mcc(mcc_text) if mcc_text is not None else None
+    status_codes = parse_status_codes(status_codes_text) if status_codes_text is not None else None
+    unknown_protocols = (
+        parse_unknown_protocols(unknown_protocols_text)
+        if unknown_protocols_text is not None else None
+    )
 
     with closing(_connect(database)) as connection, connection:
         if groups is not None:
@@ -352,16 +432,42 @@ def import_ttt_records(
                 "INSERT INTO recording_groups(gssi) VALUES (?)",
                 [(gssi,) for gssi in rec_gssis],
             )
+        if mcc_records is not None:
+            connection.execute("DELETE FROM mcc_reference")
+            connection.executemany(
+                "INSERT INTO mcc_reference(mcc, label) VALUES (?, ?)",
+                [(record.mcc, record.label) for record in mcc_records],
+            )
+        if status_codes is not None:
+            connection.execute("DELETE FROM status_code_reference")
+            connection.executemany(
+                """
+                INSERT INTO status_code_reference(mcc, mnc, status_code, message)
+                VALUES (?, ?, ?, ?)
+                """,
+                [
+                    (record.mcc, record.mnc, record.status_code, record.message)
+                    for record in status_codes
+                ],
+            )
+        if unknown_protocols is not None:
+            connection.execute("DELETE FROM unknown_sds_protocol_reference")
+            connection.executemany(
+                """
+                INSERT INTO unknown_sds_protocol_reference(mcc, mnc, protocol_id, binary_parameters)
+                VALUES (?, ?, ?, ?)
+                """,
+                [
+                    (record.mcc, record.mnc, record.protocol_id, record.binary_parameters)
+                    for record in unknown_protocols
+                ],
+            )
 
-    return {
-        "groups": len(groups or []),
-        "users": len(users or []),
-        "recording_groups": len(rec_gssis or []),
-    }
+    return counts
 
 
 def export_ttt_records(database: str | Path) -> dict[str, str]:
-    """Build TTT-compatible file contents from the database without writing files."""
+    """Build all managed TTT-compatible text files from SQLite."""
     with closing(_connect(database)) as connection:
         group_rows = connection.execute(
             """
@@ -375,6 +481,22 @@ def export_ttt_records(database: str | Path) -> dict[str, str]:
             FROM radio_users
             """
         ).fetchall()
+        mcc_rows = connection.execute(
+            "SELECT mcc, label FROM mcc_reference ORDER BY row_id"
+        ).fetchall()
+        status_rows = connection.execute(
+            """
+            SELECT mcc, mnc, status_code, message
+            FROM status_code_reference ORDER BY row_id
+            """
+        ).fetchall()
+        unknown_rows = connection.execute(
+            """
+            SELECT mcc, mnc, protocol_id, binary_parameters
+            FROM unknown_sds_protocol_reference ORDER BY row_id
+            """
+        ).fetchall()
+
     groups = [
         GSSIRecord(
             row["gssi"], row["mcc"], row["mnc"], row["label"],
@@ -389,8 +511,22 @@ def export_ttt_records(database: str | Path) -> dict[str, str]:
         )
         for row in user_rows
     ]
+    mcc_records = [MCCRecord(row["mcc"], row["label"]) for row in mcc_rows]
+    status_codes = [
+        StatusCodeRecord(row["mcc"], row["mnc"], row["status_code"], row["message"])
+        for row in status_rows
+    ]
+    unknown_protocols = [
+        UnknownProtocolRecord(
+            row["mcc"], row["mnc"], row["protocol_id"], row["binary_parameters"]
+        )
+        for row in unknown_rows
+    ]
     return {
         "TETRA_GSSI.txt": export_gssi(groups),
         "TETRA_SSI.txt": export_ssi(users),
         "TETRA_rec_gssi.txt": export_rec_gssi(list_recording_gssis(database)),
+        "TETRA_mcc.txt": export_mcc(mcc_records),
+        "TETRA_status_codes.txt": export_status_codes(status_codes),
+        "TETRA_sds_unknown_protocol.txt": export_unknown_protocols(unknown_protocols),
     }
