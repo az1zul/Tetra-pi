@@ -68,6 +68,27 @@ updates upstream sources, reapplies the current patch and rebuilds
 only the dashboard files does not add runtime FFT or PPM support to an existing
 receiver binary.
 
+## TETRA timeslot metadata and Overview
+
+The decoder's `tetra_tdma_time.tn` carries the protocol timeslot number in the
+range 1–4. The GSMTAP helper stores the current timeslot in
+`tetra_mac_state.tsn` as a zero-based value; the Tetra-pi upstream patch adds
+one and exports `TN:1..4` on generic CMCE and decoded call-setup, connection,
+transmit-grant and release TETMON events. Telive preserves this metadata in its
+signalling log, and the dashboard collector stores it in the Calls
+`timeslot` column.
+
+The Overview `/api/slots` endpoint builds four slot cards from the newest
+setup/connected/active Calls. Group labels and radio aliases are resolved only
+through the imported TTT GSSI/SSI tables. When a group cannot be identified,
+the UI retains endpoint IDs rather than inventing a caller/callee assignment.
+The usage index (`IDX`) is never treated as a timeslot.
+
+`scripts/build-upstreams.sh` reverses the Tetra-pi timeslot metadata patch before
+updating osmo-tetra sources, then applies it after the upstream checkout and
+before compiling `tetra-rx`. A receiver rebuild is therefore required before
+the four Overview cards can receive live TS1–TS4 information.
+
 ## Telive and speech codec
 
 Telive runs inside a managed pseudo-terminal because its upstream interface is ncurses-based. Tetra-pi installs a `tplay` replacement that receives ACELP bytes on stdin and invokes the upstream `cdecoder` / `sdecoder` binaries. The speech codec is installed separately by the operator; it is not bundled here.
