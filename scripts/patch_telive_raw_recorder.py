@@ -68,7 +68,8 @@ static void tetra_rec_close(int usage)
     fclose(tetra_rec_file[usage]);
     tetra_rec_file[usage]=NULL;
     if (tetra_rec_tmp[usage][0]) {
-        snprintf(ready,sizeof(ready),"%s",tetra_rec_tmp[usage]);\n        { char *suffix=strstr(ready,".raw.tmp"); if (suffix) strcpy(suffix,".raw.ready"); }
+        snprintf(ready,sizeof(ready),"%s",tetra_rec_tmp[usage]);
+        { char *suffix=strstr(ready,".raw.tmp"); if (suffix) strcpy(suffix,".raw.ready"); }
         if (rename(tetra_rec_tmp[usage],ready)!=0) {
             /* Leave the .tmp file untouched for recovery; never expose partial audio. */
         }
