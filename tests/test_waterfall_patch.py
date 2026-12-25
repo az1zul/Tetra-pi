@@ -69,7 +69,7 @@ class WaterfallPatchTests(unittest.TestCase):
                  ws->target_freq, ws->gain_db, ws->freq_offset,
                  spectrum ? spectrum->rssi_db : 0.0f,
                  ws->chmgr ? "true" : "false", nch, maxch,
-                 scanning ? "false" : "false");'''
+                 scanning ? "true" : "false");'''
         original, _patched = self.patch_module.PATCHES["web_server.c"][4]
         self.assertIn(original, upstream_status)
 
