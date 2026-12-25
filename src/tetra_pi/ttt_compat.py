@@ -318,3 +318,50 @@ def export_rec_gssi(gssis: Iterable[str]) -> str:
             raise TTTFormatError("TETRA_rec_gssi.txt: GSSI must contain decimal digits only.")
     rows = sorted(unique, key=int)
     return "\n".join(rows) + ("\n" if rows else "")
+
+
+def export_mcc(records: Iterable[MCCRecord]) -> str:
+    """Serialize MCC country records, preserving repeated MCCs and input order."""
+    rows: list[str] = []
+    for record in records:
+        _require_digits(record.mcc, "TETRA_mcc.txt", 0, "MCC")
+        if not record.label or ";" in record.label or "|" in record.label:
+            raise TTTFormatError("TETRA_mcc.txt: country label is empty or contains an invalid delimiter.")
+        rows.append(f"{record.mcc};{record.label}")
+    return "\n".join(rows) + ("\n" if rows else "")
+
+
+def export_status_codes(records: Iterable[StatusCodeRecord]) -> str:
+    """Serialize status-code mappings using the exact four-column TTT format."""
+    rows: list[str] = []
+    for record in records:
+        for value, name in (
+            (record.mcc, "MCC"),
+            (record.mnc, "MNC"),
+            (record.status_code, "status_code"),
+        ):
+            _require_digits(value, "TETRA_status_codes.txt", 0, name)
+        if not record.message or ";" in record.message or "\n" in record.message or "\r" in record.message:
+            raise TTTFormatError("TETRA_status_codes.txt: message is empty or contains an invalid delimiter.")
+        rows.append(f"{record.mcc};{record.mnc};{record.status_code};{record.message}")
+    return "\n".join(rows) + ("\n" if rows else "")
+
+
+def export_unknown_protocols(records: Iterable[UnknownProtocolRecord]) -> str:
+    """Serialize unknown SDS protocol mappings with their four TTT columns."""
+    rows: list[str] = []
+    for record in records:
+        _require_digits(record.mcc, "TETRA_sds_unknown_protocol.txt", 0, "MCC")
+        _require_digits(record.mnc, "TETRA_sds_unknown_protocol.txt", 0, "MNC")
+        for value, name in (
+            (record.protocol_id, "protocolID"),
+            (record.binary_parameters, "binary_parameters"),
+        ):
+            if not value or ";" in value or "\n" in value or "\r" in value:
+                raise TTTFormatError(
+                    f"TETRA_sds_unknown_protocol.txt: {name} is empty or contains an invalid delimiter."
+                )
+        rows.append(
+            f"{record.mcc};{record.mnc};{record.protocol_id};{record.binary_parameters}"
+        )
+    return "\n".join(rows) + ("\n" if rows else "")
