@@ -659,13 +659,21 @@ def export_ttt_zip(request: Request) -> Response:
 
 
 @app.get("/api/calls")
-def calls(request: Request, limit: int = 200) -> list[dict[str, Any]]:
+def calls(
+    request: Request, limit: int = 200, active_only: bool = False
+) -> list[dict[str, Any]]:
     _require_login(request)
     limit = min(max(limit, 1), 1000)
+    where = (
+        " WHERE state IN ('setup', 'connected', 'active')"
+        " AND timeslot BETWEEN 1 AND 4"
+        if active_only else ""
+    )
     with sqlite3.connect(DB_PATH) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
-            "SELECT * FROM calls ORDER BY started_at DESC LIMIT ?", (limit,)
+            "SELECT * FROM calls" + where +
+            " ORDER BY started_at DESC LIMIT ?", (limit,)
         ).fetchall()
         result: list[dict[str, Any]] = []
         for row in rows:
@@ -715,7 +723,7 @@ def calls(request: Request, limit: int = 200) -> list[dict[str, Any]]:
 @app.get("/api/slots")
 def timeslot_status(request: Request) -> list[dict[str, Any]]:
     _require_login(request)
-    return build_timeslot_snapshot(calls(request, limit=50))
+    return build_timeslot_snapshot(calls(request, limit=16, active_only=True))
 
 
 @app.get("/api/frames")
