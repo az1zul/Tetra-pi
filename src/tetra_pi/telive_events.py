@@ -36,6 +36,7 @@ _DESCRIPTIONS = {
     "D-RELEASE": "TETRA call released",
     "SDSDEC": "Short Data Service signalling",
     "NETINFO": "Network information",
+    "NETINFO1": "Network information",
     "FREQINFO1": "Frequency information",
     "FREQINFO2": "Frequency information",
     "ENCINFO1": "Encryption information",
@@ -143,6 +144,7 @@ def _latest_downlink_frequency(connection: sqlite3.Connection) -> int | None:
         """
         SELECT data FROM decoded_frames
         WHERE frame_type IN ('NETINFO', 'NETINFO1', 'FREQINFO1', 'FREQINFO2')
+          AND data LIKE '%"DLF"%'
         ORDER BY id DESC LIMIT 1
         """
     ).fetchone()
@@ -207,6 +209,15 @@ def _normalise_numeric_id(value: str | None) -> str | None:
     return str(number) if number > 0 else None
 
 
+def _call_key(event: TeliveEvent) -> str | None:
+    """Prefer Telive's receiver-local usage index for consistent correlation."""
+    receiver = _normalise_numeric_id(event.fields.get("RX"))
+    usage = _normalise_numeric_id(event.fields.get("IDX"))
+    if receiver is not None and usage is not None:
+        return f"RX{receiver}-IDX{usage}"
+    return event.call_id
+
+
 def _match_group(
     connection: sqlite3.Connection,
     candidates: list[str],
@@ -235,7 +246,7 @@ def _match_group(
 
 def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     state = _CALL_STATES.get(event.function)
-    call_id = event.call_id
+    call_id = _call_key(event)
     if state is None or call_id is None:
         return
 
