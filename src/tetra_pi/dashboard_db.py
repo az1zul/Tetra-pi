@@ -102,6 +102,9 @@ CREATE TABLE IF NOT EXISTS calls (
     gssi TEXT,
     from_issi TEXT,
     to_issi TEXT,
+    mcc TEXT,
+    mnc TEXT,
+    main_carrier INTEGER,
     started_at TEXT NOT NULL,
     ended_at TEXT,
     priority INTEGER NOT NULL DEFAULT 0,
@@ -174,6 +177,9 @@ def initialize_database(
             ("address_type", "TEXT"),
             ("raw_ssi_1", "TEXT"),
             ("raw_ssi_2", "TEXT"),
+            ("mcc", "TEXT"),
+            ("mnc", "TEXT"),
+            ("main_carrier", "INTEGER"),
         ):
             if column not in call_columns:
                 connection.execute(f"ALTER TABLE calls ADD COLUMN {column} {column_type}")
