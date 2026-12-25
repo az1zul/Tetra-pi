@@ -70,6 +70,21 @@ _TELIVE_COLLECTOR: TeliveLogCollector | None = None
 _RECEIVER_COLLECTOR: ReceiverLogCollector | None = None
 
 
+def _collector_health(
+    collector: TeliveLogCollector | ReceiverLogCollector | None,
+    enabled_env: str,
+    log_file: Path,
+) -> dict[str, Any]:
+    enabled = os.environ.get(enabled_env, "1") == "1"
+    thread = collector.thread if collector is not None else None
+    return {
+        "enabled": enabled,
+        "running": bool(thread is not None and thread.is_alive()),
+        "log_exists": log_file.is_file(),
+        "log_file": str(log_file),
+    }
+
+
 @app.on_event("startup")
 def _start_log_collectors() -> None:
     global _TELIVE_COLLECTOR, _RECEIVER_COLLECTOR
@@ -345,11 +360,21 @@ def overview(request: Request) -> dict[str, Any]:
         except (OSError, subprocess.TimeoutExpired):
             processes[label] = "unknown"
 
-    receiver_monitor = get_receiver_status(DB_PATH)
+    receiver_log = DATA_DIR / "receiver.log"
+    telive_log = DATA_DIR / "telive.log"
+    receiver_monitor = get_receiver_status(DB_PATH, log_file=receiver_log)
     return {
         "services": statuses,
         "processes": processes,
         "receiver": receiver_monitor,
+        "collectors": {
+            "telive": _collector_health(
+                _TELIVE_COLLECTOR, "TETRA_PI_TELIVE_COLLECTOR_ENABLED", telive_log
+            ),
+            "receiver": _collector_health(
+                _RECEIVER_COLLECTOR, "TETRA_PI_RECEIVER_COLLECTOR_ENABLED", receiver_log
+            ),
+        },
         "groups": len(list_groups(DB_PATH)),
         "users": len(list_radio_users(DB_PATH)),
         "recording_groups": len(list_recording_gssis(DB_PATH)),
