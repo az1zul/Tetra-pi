@@ -131,15 +131,12 @@ def run(config_path: str) -> int:
     data_dir = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
     database = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(data_dir / "dashboard.sqlite3")))
     recorder: RawRecordingService | None = None
-    if database.is_file():
-        try:
-            recorder = RawRecordingService(database, data_dir)
-            recorder.start()
-        except Exception:
-            LOG.exception("REC GSSI recorder gagal dimulakan; Telive diteruskan tanpa rakaman kumpulan.")
-            recorder = None
-    else:
-        LOG.warning("Dashboard DB belum wujud; REC GSSI recorder belum diaktifkan: %s", database)
+    try:
+        recorder = RawRecordingService(database, data_dir)
+        recorder.start()
+    except Exception:
+        LOG.exception("REC GSSI recorder gagal dimulakan; Telive diteruskan tanpa rakaman kumpulan.")
+        recorder = None
 
     env.update({
         "TERM": "xterm",
