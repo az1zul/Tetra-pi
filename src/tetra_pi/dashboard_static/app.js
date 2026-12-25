@@ -6,7 +6,8 @@
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     frames: [], recordings: [], mccNames: [], overview: null, editingGroup: null,
-    waterfallSource: null, waterfallMinDb: -100, waterfallMaxDb: -25,
+    waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
+    waterfallMulti: false, waterfallMinDb: -100, waterfallMaxDb: -25,
     editingUser: null, editingUserInline: false, activeTab: "overview", toastTimer: null,
     livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
     callsLoading: false, tttImportPayload: null
@@ -47,6 +48,7 @@
 
   function showLogin() {
     stopLivePolling();
+    stopWaterfall();
     state.authenticated = false;
     state.admin = false;
     $("#app-shell").classList.add("hidden");
@@ -69,7 +71,8 @@
 
   function updateWriteControls() {
     const disabled = !state.admin;
-    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import", "#purge-logs"].forEach(selector => {
+    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import", "#purge-logs",
+      "#waterfall-toggle", "#waterfall-apply-frequency", "#waterfall-apply-ppm", "#waterfall-apply-gain"].forEach(selector => {
       const node = $(selector);
       if (node) node.disabled = disabled;
     });
@@ -130,7 +133,8 @@
   }
 
   function startWaterfall() {
-    if (state.waterfallSource || !$("#waterfall-canvas") || !("EventSource" in window)) return;
+    if (!state.waterfallEnabled || state.waterfallSource ||
+        !$("#waterfall-canvas") || !("EventSource" in window)) return;
     const stateLabel = $("#waterfall-state");
     stateLabel.textContent = "CONNECTING";
     stateLabel.className = "waterfall-state";
@@ -154,6 +158,16 @@
         if (Number.isFinite(Number(sample.rssi))) {
           $("#waterfall-rssi").textContent = "RSSI " + Number(sample.rssi).toFixed(1) + " dB";
         }
+        const center = Number(sample.center);
+        const rate = Number(sample.rate);
+        if (Number.isFinite(center) && Number.isFinite(rate) && rate > 0) {
+          const low = (center - rate / 2) / 1e6;
+          const mid = center / 1e6;
+          const high = (center + rate / 2) / 1e6;
+          $("#waterfall-frequency-low").textContent = low.toFixed(3) + " MHz";
+          $("#waterfall-frequency-mid").textContent = mid.toFixed(3) + " MHz";
+          $("#waterfall-frequency-high").textContent = high.toFixed(3) + " MHz";
+        }
         stateLabel.textContent = "LIVE";
         stateLabel.className = "waterfall-state connected";
       } catch (_) {
@@ -161,6 +175,159 @@
         stateLabel.className = "waterfall-state disconnected";
       }
     };
+  }
+
+  function stopWaterfall() {
+    if (state.waterfallSource) {
+      state.waterfallSource.close();
+      state.waterfallSource = null;
+    }
+    const status = $("#waterfall-state");
+    if (status && !state.waterfallEnabled) {
+      status.textContent = "OFF";
+      status.className = "waterfall-state";
+    }
+  }
+
+  function updateWaterfallControls(status) {
+    const enabled = Boolean(status.waterfall_enabled);
+    state.waterfallEnabled = enabled;
+    state.waterfallRuntimeControls = Boolean(status.runtime_controls);
+    state.waterfallMulti = Boolean(status.multi);
+    const toggle = $("#waterfall-toggle");
+    toggle.textContent = enabled ? "Disable waterfall" : "Enable waterfall";
+    toggle.classList.toggle("quiet-button", enabled);
+    toggle.classList.toggle("primary", !enabled);
+    toggle.disabled = !state.admin || !state.waterfallRuntimeControls;
+
+    const frequencyApply = $("#waterfall-apply-frequency");
+    frequencyApply.disabled = !state.admin || state.waterfallMulti;
+    $("#waterfall-apply-gain").disabled = !state.admin;
+    $("#waterfall-apply-ppm").disabled = !state.admin || !state.waterfallRuntimeControls;
+
+    if (document.activeElement !== $("#waterfall-frequency") && status.freq) {
+      $("#waterfall-frequency").value = (Number(status.freq) / 1e6).toFixed(6);
+    }
+    if (document.activeElement !== $("#waterfall-gain") && status.gain !== undefined) {
+      $("#waterfall-gain").value = Number(status.gain);
+      $("#waterfall-gain-label").textContent =
+        Number(status.gain) === 0 ? "Auto" : Number(status.gain).toFixed(1) + " dB";
+    }
+    if (document.activeElement !== $("#waterfall-ppm") && status.ppm !== undefined) {
+      $("#waterfall-ppm").value = status.ppm;
+    }
+
+    const note = $("#waterfall-note");
+    note.className = "waterfall-note";
+    if (!state.waterfallRuntimeControls) {
+      note.textContent = "Receiver waterfall belum menyokong runtime ON/OFF dan PPM. Rebuild tetra-rtlsdr menggunakan patch Tetra-pi terkini.";
+      note.classList.add("warning");
+    } else if (state.waterfallMulti) {
+      note.textContent = "Multi-channel mode aktif. Frequency tuning dikunci supaya channel TETRA sedia ada tidak terputus. Gain dan PPM masih boleh digunakan.";
+      note.classList.add("warning");
+    } else {
+      note.textContent = "Frequency dan PPM mengawal tuner yang sama dengan decoder. Perubahan boleh menyebabkan kehilangan sync dan audio terputus seketika. Waterfall OFF tidak menghentikan decoder atau audio.";
+    }
+
+    if (enabled) {
+      startWaterfall();
+      const stateLabel = $("#waterfall-state");
+      if (!state.waterfallSource) {
+        stateLabel.textContent = "STARTING";
+        stateLabel.className = "waterfall-state";
+      }
+    } else {
+      stopWaterfall();
+      $("#waterfall-canvas").getContext("2d").clearRect(
+        0, 0, $("#waterfall-canvas").width, $("#waterfall-canvas").height
+      );
+      $("#waterfall-rssi").textContent = "FFT paused";
+      $("#waterfall-frequency-low").textContent = "— MHz";
+      $("#waterfall-frequency-mid").textContent = "— MHz";
+      $("#waterfall-frequency-high").textContent = "— MHz";
+    }
+  }
+
+  async function loadWaterfallStatus() {
+    try {
+      const status = await api("/api/waterfall/status");
+      updateWaterfallControls(status);
+      $("#waterfall-center").textContent = status.freq
+        ? (Number(status.freq) / 1e6).toFixed(6) + " MHz" : "— MHz";
+    } catch (error) {
+      state.waterfallEnabled = false;
+      state.waterfallRuntimeControls = false;
+      stopWaterfall();
+      const stateLabel = $("#waterfall-state");
+      stateLabel.textContent = "UNAVAILABLE";
+      stateLabel.className = "waterfall-state disconnected";
+      $("#waterfall-note").textContent = error.message;
+      $("#waterfall-note").className = "waterfall-note error";
+      $("#waterfall-toggle").disabled = true;
+      ["#waterfall-apply-frequency", "#waterfall-apply-ppm", "#waterfall-apply-gain"]
+        .forEach(selector => { $(selector).disabled = true; });
+    }
+  }
+
+  async function setWaterfallEnabled(enabled) {
+    if (!state.admin) return showToast("Waterfall control hanya dibenarkan melalui LAN.", true);
+    const button = $("#waterfall-toggle");
+    button.disabled = true;
+    try {
+      await api("/api/waterfall/enabled", {
+        method: "POST", body: JSON.stringify({ enabled })
+      });
+      await loadWaterfallStatus();
+      showToast(enabled ? "Waterfall enabled." : "Waterfall disabled. Decoder and audio remain active.");
+    } catch (error) {
+      showToast(error.message, true);
+      await loadWaterfallStatus();
+    } finally {
+      button.disabled = !state.admin || !state.waterfallRuntimeControls;
+    }
+  }
+
+  async function applyWaterfallFrequency() {
+    if (!state.admin) return;
+    const mhz = Number($("#waterfall-frequency").value);
+    if (!Number.isFinite(mhz) || mhz < 24 || mhz > 1766) {
+      return showToast("Frequency mesti antara 24 hingga 1766 MHz.", true);
+    }
+    try {
+      const result = await api("/api/waterfall/frequency", {
+        method: "POST",
+        body: JSON.stringify({ frequency_hz: Math.round(mhz * 1e6) })
+      });
+      showToast(result.msg || "Receiver frequency updated.");
+      await loadWaterfallStatus();
+    } catch (error) { showToast(error.message, true); }
+  }
+
+  async function applyWaterfallGain() {
+    if (!state.admin) return;
+    const gain = Number($("#waterfall-gain").value);
+    try {
+      await api("/api/waterfall/gain", {
+        method: "POST", body: JSON.stringify({ gain_db: gain })
+      });
+      showToast(gain === 0 ? "RF gain set to Auto." : "RF gain set to " + gain.toFixed(1) + " dB.");
+      await loadWaterfallStatus();
+    } catch (error) { showToast(error.message, true); }
+  }
+
+  async function applyWaterfallPpm() {
+    if (!state.admin) return;
+    const ppm = Number($("#waterfall-ppm").value);
+    if (!Number.isInteger(ppm) || ppm < -200 || ppm > 200) {
+      return showToast("PPM mesti nombor bulat antara -200 hingga +200.", true);
+    }
+    try {
+      await api("/api/waterfall/ppm", {
+        method: "POST", body: JSON.stringify({ ppm })
+      });
+      showToast("PPM correction set to " + (ppm > 0 ? "+" : "") + ppm + ".");
+      await loadWaterfallStatus();
+    } catch (error) { showToast(error.message, true); }
   }
 
   function statusClass(value) {
@@ -199,13 +366,15 @@
     stopLivePolling();
     if (!state.authenticated) return;
 
-    const interval = tab === "frames" || tab === "calls" ? 3000 : tab === "overview" ? 5000 : 0;
+    const interval = tab === "frames" || tab === "calls" ? 3000 :
+      tab === "overview" || tab === "waterfall" ? 5000 : 0;
     if (!interval) return;
 
     state.livePollTimer = setInterval(() => {
       if (!state.authenticated || state.activeTab !== tab) return;
       const task = tab === "frames" ? loadFrames() :
-        tab === "calls" ? loadCalls() : loadLatestSignalling();
+        tab === "calls" ? loadCalls() :
+        tab === "waterfall" ? loadWaterfallStatus() : loadLatestSignalling();
       task.catch(error => {
         if (!state.authenticated) return;
         const status = tab === "frames" ? $("#frames-update-status") :
@@ -251,7 +420,6 @@
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
     updateCallFilters();
-    startWaterfall();
   }
 
   function renderServices(services) {
@@ -821,6 +989,7 @@
   async function loadTab(tab) {
     switch (tab) {
       case "overview": await loadOverview(); break;
+      case "waterfall": await loadWaterfallStatus(); break;
       case "groups": await loadGroups(); break;
       case "users": await loadUsers(); break;
       case "calls": await loadGroups(); await loadCalls(); break;
@@ -982,6 +1151,20 @@
     });
 
     $("#refresh-overview").addEventListener("click", () => loadOverview().catch(error => showToast(error.message, true)));
+    $("#waterfall-toggle").addEventListener("click", () => setWaterfallEnabled(!state.waterfallEnabled));
+    $("#waterfall-apply-frequency").addEventListener("click", applyWaterfallFrequency);
+    $("#waterfall-frequency").addEventListener("keydown", event => {
+      if (event.key === "Enter") applyWaterfallFrequency();
+    });
+    $("#waterfall-apply-gain").addEventListener("click", applyWaterfallGain);
+    $("#waterfall-gain").addEventListener("input", event => {
+      const gain = Number(event.currentTarget.value);
+      $("#waterfall-gain-label").textContent = gain === 0 ? "Auto" : gain.toFixed(1) + " dB";
+    });
+    $("#waterfall-apply-ppm").addEventListener("click", applyWaterfallPpm);
+    $("#waterfall-ppm").addEventListener("keydown", event => {
+      if (event.key === "Enter") applyWaterfallPpm();
+    });
     $("#add-group-button").addEventListener("click", () => openGroupEditor());
     $("#close-group-editor").addEventListener("click", () => $("#group-editor").classList.add("hidden"));
     $("#group-form").addEventListener("submit", saveGroup);
