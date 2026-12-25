@@ -263,10 +263,11 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
         ).fetchone()
 
     if state == "released":
-        # Some Telive D-RELEASE events carry IDX:000 and no CID. The upstream
-        # decoder warns that SSI alone can refer to more than one usage index,
-        # so only close a call when RX + SSI + network context identify exactly
-        # one active record.
+        # Some Telive D-RELEASE events carry IDX:000 and no CID. The release
+        # TN can differ from the call's allocated traffic timeslot (for example,
+        # a release reported on TN 2/3 for a call recorded on TN 1). Therefore
+        # use RX + SSI + network context, and close only a unique active match.
+        # Do not use TN to reject the match; ambiguity still leaves calls open.
         if active is None:
             receiver_id = _normalise_numeric_id(event.fields.get("RX"))
             release_ssi = _normalise_numeric_id(
@@ -289,13 +290,12 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                       AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
                       AND (? IS NULL OR mcc=?)
                       AND (? IS NULL OR mnc=?)
-                      AND (? IS NULL OR timeslot=?)
                     ORDER BY started_at DESC
                     LIMIT 2
                     """,
                     (
                         receiver_id, release_ssi, release_ssi, release_ssi,
-                        mcc, mcc, mnc, mnc, release_timeslot, release_timeslot,
+                        mcc, mcc, mnc, mnc,
                     ),
                 ).fetchall()
                 if len(matches) == 1:
