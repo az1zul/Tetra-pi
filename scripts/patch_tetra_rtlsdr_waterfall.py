@@ -194,7 +194,7 @@ PATCHES: dict[str, list[tuple[str, str]]] = {
             "            int spectrum_rc = spectrum_get(spectrum, psd, &last_seq);\n"
             "            if (spectrum_rc < 0) break;\n"
             "            if (spectrum_rc > 0) {\n"
-            "                if (send_str(fd, \": paused\\\\n\\\\n\") < 0) break;\n"
+            "                if (send_str(fd, \": paused\\n\\n\") < 0) break;\n"
             "                usleep(250000);\n"
             "                continue;\n"
             "            }\n",
@@ -277,15 +277,26 @@ PATCHES: dict[str, list[tuple[str, str]]] = {
 }
 
 def _replace_once(text: str, old: str, new: str, label: str, *, reverse: bool = False) -> str:
-    source, target = (new, old) if reverse else (old, new)
-    if target in text and source not in text:
+    # Some patches add a line immediately after the old anchor, so the old
+    # fragment remains a substring of the patched block. Check the full block
+    # first, rather than relying on absence of the old fragment.
+    if reverse:
+        if new in text:
+            if text.count(new) != 1:
+                raise ValueError(f"{label}: patched fragment is ambiguous.")
+            return text.replace(new, old, 1)
+        if old in text:
+            return text
+        raise ValueError(f"{label}: neither patched nor original fragment was found.")
+
+    if new in text:
         return text
-    if text.count(source) != 1 or target in text:
+    if text.count(old) != 1:
         raise ValueError(
-            f"{label}: expected exactly one unpatched source fragment; "
+            f"{label}: expected exactly one upstream source fragment; "
             "upstream source may have changed. No partial patch will be written."
         )
-    return text.replace(source, target, 1)
+    return text.replace(old, new, 1)
 
 
 def patch_tree(root: Path, *, reverse: bool = False) -> None:
