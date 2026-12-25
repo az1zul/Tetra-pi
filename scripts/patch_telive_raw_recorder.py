@@ -68,7 +68,7 @@ static void tetra_rec_close(int usage)
     fclose(tetra_rec_file[usage]);
     tetra_rec_file[usage]=NULL;
     if (tetra_rec_tmp[usage][0]) {
-        snprintf(ready,sizeof(ready),"%s.ready",tetra_rec_tmp[usage]);
+        snprintf(ready,sizeof(ready),"%s",tetra_rec_tmp[usage]);\n        { char *suffix=strstr(ready,".raw.tmp"); if (suffix) strcpy(suffix,".raw.ready"); }
         if (rename(tetra_rec_tmp[usage],ready)!=0) {
             /* Leave the .tmp file untouched for recovery; never expose partial audio. */
         }
@@ -225,10 +225,23 @@ def apply(source: str) -> str:
 def reverse(source: str) -> str:
     if MARKER not in source:
         return source
-    # The build script reverses the patch by restoring the upstream checkout,
-    # so a surgical reverse is intentionally not offered.
-    raise ValueError("Reverse raw-recorder patch memerlukan checkout upstream bersih; pulihkan fail daripada Git dahulu.")
-
+    start = source.index(MARKER)
+    end_marker = "/* TETRA-PI RAW ACELP RECORDER END */"
+    end = source.index(end_marker, start) + len(end_marker)
+    source = source[:start] + source[end:]
+    replacements = (
+        (PARSING_VARS_NEW, PARSING_VARS),
+        (SETUP_NEW, SETUP_OLD),
+        (CONNECT_NEW, CONNECT_OLD),
+        (RELEASE_NEW, RELEASE_OLD),
+        (TIMEOUT_NEW, TIMEOUT_OLD),
+        (TRAFFIC_NEW, TRAFFIC_OLD),
+    )
+    for new, old in replacements:
+        if new not in source:
+            raise ValueError("Telive raw-recorder patch tidak lengkap; reverse dibatalkan.")
+        source = source.replace(new, old, 1)
+    return source
 
 def main() -> int:
     parser = argparse.ArgumentParser()
