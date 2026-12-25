@@ -177,6 +177,24 @@ tbody tr:last-child td { border-bottom:0; }
 .empty-state { color:#77839b; text-align:center; padding:31px 14px; font-size:11px; line-height:1.55; }
 .empty-state.compact { padding:18px 4px; }
 .editor { margin-top:14px; border-color:#3b5683; }
+.inline-editor-row > td { padding:0 10px 10px; border-bottom:1px solid #303849; white-space:normal; }
+.inline-editor {
+  padding:14px;
+  border:1px solid #3b5683;
+  border-radius:8px;
+  background:#101827;
+}
+.inline-editor-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:13px;
+  color:#dce6f7;
+  font-size:11px;
+}
+.user-inline-form { margin:0; }
+.user-inline-form input { min-width:0; }
 .form-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
 .form-grid label, .import-grid label { display:flex; flex-direction:column; gap:7px; color:#9eabc2; font-size:10px; }
 .form-grid input, .form-grid select { width:100%; }
