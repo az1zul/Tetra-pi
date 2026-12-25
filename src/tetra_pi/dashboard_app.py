@@ -480,7 +480,7 @@ def frames(request: Request, limit: int = 300) -> list[dict[str, Any]]:
     with sqlite3.connect(DB_PATH) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
-            "SELECT * FROM decoded_frames ORDER BY received_at DESC LIMIT ?", (limit,)
+            "SELECT * FROM decoded_frames ORDER BY received_at DESC, id DESC LIMIT ?", (limit,)
         ).fetchall()
     return [dict(row) for row in rows]
 
