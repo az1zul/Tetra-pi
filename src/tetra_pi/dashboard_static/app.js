@@ -1097,7 +1097,7 @@
         ? '<span class="badge green">D-RELEASE</span>'
         : '<span class="badge amber">UNCONFIRMED</span>';
       return '<tr><td>' + escapeHtml(recording.started_at || "—") + '</td><td class="id-cell">' +
-        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || recording.source_call_id || "—") +
+        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_identifier || recording.source_call_id || recording.call_id || "—") +
         '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
         escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + endStatus +
         '</td><td>' + escapeHtml(recording.file_name || "—") + '</td>' +
