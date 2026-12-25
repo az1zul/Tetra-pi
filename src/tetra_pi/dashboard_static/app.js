@@ -469,6 +469,33 @@
     renderFrames();
   }
 
+  function frameTimeParts(timestamp) {
+    const raw = String(timestamp || "");
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})/);
+    if (!match) {
+      return { time: raw || "—", dateKey: "", dateLabel: "", tooltip: raw || "Unknown date" };
+    }
+    const [, year, month, day, time] = match;
+    const monthNames = [
+      "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+      "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"
+    ];
+    const shortMonths = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    ];
+    const monthIndex = Number(month) - 1;
+    const dateLabel = day + " " + (monthNames[monthIndex] || month) + " " + year;
+    const tooltip = day + " " + (shortMonths[monthIndex] || month) + " " + year +
+      ", " + time + " MYT";
+    return {
+      time,
+      dateKey: year + "-" + month + "-" + day,
+      dateLabel,
+      tooltip
+    };
+  }
+
   function renderFrames() {
     const onlyEncrypted = $("#frame-encrypted").checked;
     const type = $("#frame-filter").value;
@@ -482,14 +509,24 @@
       '<option value="' + escapeHtml(value) + '">' + escapeHtml(value) + '</option>'
     ).join("");
     select.value = old;
-    $("#frames-body").innerHTML = filtered.map(frame =>
-      '<tr><td>' + escapeHtml(frame.received_at || "—") + '</td><td>' + escapeHtml(frame.frame_number || "—") +
-      '</td><td>' + escapeHtml(frame.frame_type || "—") + '</td><td>' + escapeHtml(frame.description || "—") +
-      '</td><td>' + escapeHtml(frame.message || "—") + '</td><td>' +
-      (frame.encrypted ? '<span class="badge red">Yes</span>' : "No") + '</td><td>' +
-      escapeHtml(frame.status || "—") + '</td><td>' + escapeHtml(frame.data || "—") + '</td><td>' +
-      escapeHtml(frame.country || "—") + '</td></tr>'
-    ).join("");
+
+    let lastDateKey = "";
+    $("#frames-body").innerHTML = filtered.map(frame => {
+      const stamp = frameTimeParts(frame.received_at);
+      const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
+        ? '<tr class="date-divider"><td colspan="9">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+        : "";
+      if (stamp.dateKey) lastDateKey = stamp.dateKey;
+      return dateDivider +
+        '<tr><td><time class="frame-time" datetime="' + escapeHtml(frame.received_at || "") +
+        '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
+        escapeHtml(stamp.time) + '</time></td><td>' + escapeHtml(frame.frame_number || "—") +
+        '</td><td>' + escapeHtml(frame.frame_type || "—") + '</td><td>' + escapeHtml(frame.description || "—") +
+        '</td><td>' + escapeHtml(frame.message || "—") + '</td><td>' +
+        (frame.encrypted ? '<span class="badge red">Yes</span>' : "No") + '</td><td>' +
+        escapeHtml(frame.status || "—") + '</td><td>' + escapeHtml(frame.data || "—") + '</td><td>' +
+        escapeHtml(frame.country || "—") + '</td></tr>';
+    }).join("");
     $("#frames-empty").classList.toggle("hidden", filtered.length > 0);
   }
 
