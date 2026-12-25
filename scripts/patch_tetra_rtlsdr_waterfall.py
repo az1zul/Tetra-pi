@@ -173,8 +173,8 @@ PATCHES: dict[str, list[tuple[str, str]]] = {
     ],
     "web_server.h": [
         (
-            "                                  uint32_t target_freq, float freq_offset);\n",
-            "                                  uint32_t target_freq, float freq_offset,\n"
+            "                                 uint32_t target_freq, float freq_offset);\n",
+            "                                 uint32_t target_freq, float freq_offset,\n"
             "                                  float initial_gain_db, int initial_ppm);\n",
         ),
     ],
@@ -256,8 +256,8 @@ PATCHES: dict[str, list[tuple[str, str]]] = {
             "    /* --- POST /api/gain --- */\n",
         ),
         (
-            "                                  uint32_t target_freq, float freq_offset) {\n",
-            "                                  uint32_t target_freq, float freq_offset,\n"
+            "                                 uint32_t target_freq, float freq_offset) {\n",
+            "                                 uint32_t target_freq, float freq_offset,\n"
             "                                  float initial_gain_db, int initial_ppm) {\n",
         ),
         (
