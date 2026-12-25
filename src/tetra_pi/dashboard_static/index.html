@@ -52,6 +52,7 @@
 
       <nav class="tabbar" aria-label="Dashboard tabs" id="tabbar">
         <button class="tab active" data-tab="overview">◈ <span>Overview</span></button>
+        <button class="tab" data-tab="waterfall">▥ <span>Waterfall</span></button>
         <button class="tab" data-tab="frames">♟ <span>Decoded Frames</span></button>
         <button class="tab" data-tab="calls">☎ <span>Calls</span></button>
         <button class="tab" data-tab="groups">▦ <span>Groups</span></button>
@@ -85,21 +86,7 @@
           </article>
         </div>
 
-        <div class="overview-grid">
-          <article class="panel waterfall-panel">
-            <div class="panel-heading">
-              <div><h2>RF Waterfall</h2><p class="muted small">428.118750 MHz · live IQ spectrum</p></div>
-              <span class="live-indicator"><i></i> LIVE</span>
-            </div>
-            <div class="waterfall-placeholder">
-              <canvas id="waterfall-canvas" width="1024" height="260" aria-label="Live TETRA RF spectrum waterfall"></canvas>
-              <div class="waterfall-overlay">
-                <span id="waterfall-state" class="waterfall-state">CONNECTING</span>
-                <span id="waterfall-center">428.118750 MHz</span>
-                <span id="waterfall-rssi">RSSI -- dB</span>
-              </div>
-            </div>
-          </article>
+        <div class="overview-grid overview-service">
           <article class="panel">
             <div class="panel-heading"><div><h2>Service health</h2><p class="muted small">Status komponen pemantauan</p></div><button id="refresh-overview" class="quiet-button">Refresh</button></div>
             <div id="service-list" class="service-list"><div class="empty-state compact">Loading service state…</div></div>
@@ -122,6 +109,62 @@
               <div><strong id="rec-count">0</strong><span>REC enabled</span></div>
             </div>
           </article>
+        </div>
+      </section>
+
+      <section id="tab-waterfall" class="tab-panel">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>RF Waterfall</h2>
+              <p class="muted small">Spectrum ringkas daripada IQ stream receiver TETRA yang sama</p>
+            </div>
+            <div class="waterfall-toolbar-status">
+              <span id="waterfall-state" class="waterfall-state">OFF</span>
+              <button id="waterfall-toggle" class="primary" type="button">Enable waterfall</button>
+            </div>
+          </div>
+
+          <div class="waterfall-placeholder waterfall-view">
+            <canvas id="waterfall-canvas" width="512" height="180" aria-label="Live TETRA RF spectrum waterfall"></canvas>
+            <div class="waterfall-overlay">
+              <span id="waterfall-rssi">RSSI -- dB</span>
+              <span id="waterfall-center">--.------ MHz</span>
+            </div>
+          </div>
+          <div class="waterfall-frequency-axis">
+            <span id="waterfall-frequency-low">— MHz</span>
+            <span id="waterfall-frequency-mid">— MHz</span>
+            <span id="waterfall-frequency-high">— MHz</span>
+          </div>
+
+          <div class="waterfall-controls">
+            <div class="waterfall-control">
+              <label for="waterfall-frequency">TETRA Frequency (MHz)</label>
+              <div class="waterfall-input-row">
+                <input id="waterfall-frequency" type="number" min="24" max="1766" step="0.000001" value="428.118750">
+                <button id="waterfall-apply-frequency" class="quiet-button" type="button">Apply</button>
+              </div>
+            </div>
+            <div class="waterfall-control">
+              <label for="waterfall-ppm">PPM correction</label>
+              <div class="waterfall-input-row">
+                <input id="waterfall-ppm" type="number" min="-200" max="200" step="1" value="32">
+                <button id="waterfall-apply-ppm" class="quiet-button" type="button">Apply</button>
+              </div>
+            </div>
+            <div class="waterfall-control waterfall-gain-control">
+              <div class="waterfall-label-row">
+                <label for="waterfall-gain">RF Gain</label>
+                <strong id="waterfall-gain-label">Auto</strong>
+              </div>
+              <input id="waterfall-gain" type="range" min="0" max="49.6" step="0.1" value="0">
+              <button id="waterfall-apply-gain" class="quiet-button" type="button">Apply gain</button>
+            </div>
+          </div>
+          <p id="waterfall-note" class="waterfall-note">
+            Waterfall dimatikan. Decoder dan audio terus berjalan. Frequency atau PPM baharu boleh menyebabkan TETRA kehilangan sync sementara.
+          </p>
         </div>
       </section>
 
