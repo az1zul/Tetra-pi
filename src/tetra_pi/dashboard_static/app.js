@@ -160,11 +160,12 @@
           $("#waterfall-rssi").textContent = "RSSI " + Number(sample.rssi).toFixed(1) + " dB";
         }
         const center = Number(sample.center);
+        const offset = Number(sample.offset || 0);
         const rate = Number(sample.rate);
         if (Number.isFinite(center) && Number.isFinite(rate) && rate > 0) {
-          const low = (center - rate / 2) / 1e6;
-          const mid = center / 1e6;
-          const high = (center + rate / 2) / 1e6;
+          const low = (center + offset - rate / 2) / 1e6;
+          const mid = (center + offset) / 1e6;
+          const high = (center + offset + rate / 2) / 1e6;
           $("#waterfall-frequency-low").textContent = low.toFixed(3) + " MHz";
           $("#waterfall-frequency-mid").textContent = mid.toFixed(3) + " MHz";
           $("#waterfall-frequency-high").textContent = high.toFixed(3) + " MHz";
@@ -203,8 +204,11 @@
 
     const frequencyApply = $("#waterfall-apply-frequency");
     frequencyApply.disabled = !state.admin || state.waterfallMulti;
+    $("#waterfall-frequency").disabled = !state.admin || state.waterfallMulti;
     $("#waterfall-apply-gain").disabled = !state.admin;
+    $("#waterfall-gain").disabled = !state.admin;
     $("#waterfall-apply-ppm").disabled = !state.admin || !state.waterfallRuntimeControls;
+    $("#waterfall-ppm").disabled = !state.admin || !state.waterfallRuntimeControls;
 
     if (document.activeElement !== $("#waterfall-frequency") && status.freq) {
       $("#waterfall-frequency").value = (Number(status.freq) / 1e6).toFixed(6);
@@ -265,7 +269,9 @@
       $("#waterfall-note").textContent = error.message;
       $("#waterfall-note").className = "waterfall-note error";
       $("#waterfall-toggle").disabled = true;
-      ["#waterfall-apply-frequency", "#waterfall-apply-ppm", "#waterfall-apply-gain"]
+      ["#waterfall-frequency", "#waterfall-apply-frequency",
+        "#waterfall-ppm", "#waterfall-apply-ppm",
+        "#waterfall-gain", "#waterfall-apply-gain"]
         .forEach(selector => { $(selector).disabled = true; });
     }
   }
