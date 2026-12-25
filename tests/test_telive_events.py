@@ -254,6 +254,30 @@ class TeliveLogCollectorTests(unittest.TestCase):
                 ]
             self.assertEqual(states, ["connected", "connected"])
 
+    def test_unallocated_release_matches_unique_call_when_release_tn_differs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "telive.log"
+            initialize_database(database)
+            log_file.write_text(
+                "20261223 21:24:45 FUNC:NETINFO1 MCC:01f6 MNC:0141 RX:1\\n"
+                "20261223 21:24:46 FUNC:D-SETUP SSI:00090621 IDX:014 IDT:6 TN:1 RX:1\\n"
+                "20261223 21:24:47 FUNC:D-CONNECT SSI:01313017 IDX:014 IDT:6 TN:1 RX:1\\n"
+                "20261223 21:24:48 FUNC:D-RELEASE SSI:00090621 IDX:000 IDT:1 TN:3 RX:1\\n",
+                encoding="utf-8",
+            )
+
+            TeliveLogCollector(database, log_file).poll_once()
+            with sqlite3.connect(database) as connection:
+                call = connection.execute(
+                    "SELECT state, timeslot, ended_at FROM calls"
+                ).fetchone()
+
+            self.assertEqual(call[0], "released")
+            self.assertEqual(call[1], "1")
+            self.assertEqual(call[2], "2026-12-23T21:24:48")
+
     def test_incomplete_final_line_is_not_consumed_until_newline(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
