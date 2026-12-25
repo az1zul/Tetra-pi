@@ -539,7 +539,49 @@ def calls(request: Request, limit: int = 200) -> list[dict[str, Any]]:
         rows = connection.execute(
             "SELECT * FROM calls ORDER BY started_at DESC LIMIT ?", (limit,)
         ).fetchall()
-    return [dict(row) for row in rows]
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            gssi = item.get("gssi")
+            mcc = item.get("mcc")
+            mnc = item.get("mnc")
+            group_label = None
+            if gssi:
+                group_query = """
+                    SELECT label FROM groups
+                    WHERE gssi=? AND (? IS NULL OR mcc=?)
+                      AND (? IS NULL OR mnc=?)
+                    ORDER BY mcc, mnc LIMIT 1
+                """
+                match = connection.execute(
+                    group_query, (gssi, mcc, mcc, mnc, mnc)
+                ).fetchone()
+                if match:
+                    group_label = match["label"] or None
+            item["gssi_label"] = group_label
+
+            for field_name in ("raw_ssi_1", "raw_ssi_2"):
+                raw_id = item.get(field_name)
+                label = None
+                if raw_id and raw_id == gssi:
+                    label = group_label
+                elif raw_id:
+                    user_query = """
+                        SELECT DISTINCT label FROM radio_users
+                        WHERE issi=? AND (? IS NULL OR mcc=?)
+                          AND (? IS NULL OR mnc=?)
+                          AND (? IS NULL OR gssi=?)
+                    """
+                    matches = connection.execute(
+                        user_query,
+                        (raw_id, mcc, mcc, mnc, mnc, gssi, gssi),
+                    ).fetchall()
+                    labels = {entry["label"] for entry in matches if entry["label"]}
+                    if len(labels) == 1:
+                        label = next(iter(labels))
+                item[f"{field_name}_label"] = label
+            result.append(item)
+    return result
 
 
 @app.get("/api/frames")
