@@ -41,6 +41,7 @@ class RawRecordingService:
         self.interval = interval
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._last_error_log = 0.0
 
     def start(self) -> None:
         self.raw_dir.mkdir(parents=True, exist_ok=True)
@@ -51,6 +52,7 @@ class RawRecordingService:
             # Recording is optional: do not prevent the receiver from starting
             # while the dashboard database is being initialized or migrated.
             LOG.exception("REC GSSI allowlist belum boleh disegerakkan; akan cuba semula.")
+            self._last_error_log = time.monotonic()
         self._thread = threading.Thread(
             target=self._run, name="tetra-raw-recording", daemon=True
         )
@@ -87,7 +89,10 @@ class RawRecordingService:
                         break
                     self._transcode(raw_file)
             except Exception:
-                LOG.exception("Ralat dalam raw ACELP worker.")
+                now = time.monotonic()
+                if now - self._last_error_log >= 60:
+                    LOG.exception("Ralat dalam raw ACELP worker; percubaan akan diteruskan.")
+                    self._last_error_log = now
             self._stop.wait(self.interval)
 
     def _transcode(self, raw_file: Path) -> None:
