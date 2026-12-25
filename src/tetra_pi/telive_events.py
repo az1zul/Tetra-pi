@@ -285,8 +285,8 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                       AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
                       AND (? IS NULL OR mcc=?)
                       AND (? IS NULL OR mnc=?)
-                      AND started_at <= ?
-                      AND started_at >= datetime(?, '-120 seconds')
+                      AND julianday(started_at) <= julianday(?)
+                      AND julianday(started_at) >= julianday(?, '-120 seconds')
                     ORDER BY started_at DESC, id DESC
                     LIMIT 1
                     """,
