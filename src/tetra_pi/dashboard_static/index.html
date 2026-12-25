@@ -74,9 +74,9 @@
             <div class="card-note">tetra-rtlsdr → tetra-rx</div>
           </article>
           <article class="status-card">
-            <div class="card-label">ACTIVE CALLS</div>
-            <div class="status-value number" id="active-calls">—</div>
-            <div class="card-note">Call event feed not connected</div>
+            <div class="card-label">LAST SIGNALLING</div>
+            <div class="status-value number" id="last-signalling-time" title="Waiting for decoded signalling">--:--:--</div>
+            <div class="card-note" id="last-signalling-note">Menunggu decoded signalling</div>
           </article>
           <article class="status-card">
             <div class="card-label">ICECAST</div>
@@ -128,7 +128,7 @@
       <section id="tab-frames" class="tab-panel">
         <div class="panel">
           <div class="toolbar">
-            <div><h2>Decoded Frames</h2><p class="muted small">Frame and signalling event history</p></div>
+            <div><h2>Decoded Frames</h2><p class="muted small">Frame and signalling event history · <span id="frames-update-status">Auto-refresh every 3 seconds while this tab is open</span></p></div>
             <div class="toolbar-controls">
               <select id="frame-filter"><option value="">All types</option></select>
               <label class="check-label"><input id="frame-encrypted" type="checkbox"> Encrypted only</label>
