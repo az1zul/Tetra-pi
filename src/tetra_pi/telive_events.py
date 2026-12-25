@@ -263,10 +263,9 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
         ).fetchone()
 
     if state == "released":
-        # Some Telive D-RELEASE events carry IDX:000 and no CID. The upstream
-        # decoder warns that SSI alone can refer to more than one usage index,
-        # so only close a call when RX + SSI + network context identify exactly
-        # one active record.
+        # D-RELEASE commonly has IDX:000 and a TN different from D-SETUP.
+        # Telive repeats identical release lines; lifecycle deduplication below
+        # prevents one repeated line from closing several older calls.
         if active is None:
             receiver_id = _normalise_numeric_id(event.fields.get("RX"))
             release_ssi = _normalise_numeric_id(
@@ -286,15 +285,18 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                       AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
                       AND (? IS NULL OR mcc=?)
                       AND (? IS NULL OR mnc=?)
-                    ORDER BY started_at DESC
-                    LIMIT 2
+                      AND started_at <= ?
+                      AND started_at >= datetime(?, '-120 seconds')
+                    ORDER BY started_at DESC, id DESC
+                    LIMIT 1
                     """,
                     (
                         receiver_id, release_ssi, release_ssi, release_ssi,
                         mcc, mcc, mnc, mnc,
+                        event.received_at, event.received_at,
                     ),
                 ).fetchall()
-                if len(matches) == 1:
+                if matches:
                     active = matches[0]
         if active is not None:
             connection.execute(
@@ -438,6 +440,10 @@ def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS telive_call_backfill_state (
             log_path TEXT PRIMARY KEY,
             completed_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS telive_lifecycle_events (
+            event_key TEXT PRIMARY KEY,
+            processed_at TEXT NOT NULL
         );
         """
     )
@@ -600,7 +606,17 @@ class TeliveLogCollector:
                         )
                         if cursor.rowcount == 1:
                             _insert_frame(connection, event, event_key)
-                            _update_call(connection, event)
+                            if event.function in _CALL_STATES:
+                                lifecycle_key = hashlib.sha256(
+                                    (event.received_at + "\\0" + event.function + "\\0" +
+                                     json.dumps(event.fields, sort_keys=True)).encode("utf-8")
+                                ).hexdigest()
+                                lifecycle_cursor = connection.execute(
+                                    "INSERT OR IGNORE INTO telive_lifecycle_events(event_key, processed_at) VALUES (?, ?)",
+                                    (lifecycle_key, event.received_at),
+                                )
+                                if lifecycle_cursor.rowcount == 1:
+                                    _update_call(connection, event)
                             processed += 1
                     offset = next_offset
 
