@@ -100,7 +100,7 @@ class RawRecordingService:
         output = self.recordings_dir / f"{stem}.mp3"
         temporary = self.recordings_dir / f".{stem}.mp3.tmp"
         if output.exists():
-            raw_file.rename(raw_file.with_suffix(".raw.duplicate"))
+            raw_file.rename(raw_file.with_name(raw_file.name[:-len(".ready")] + ".duplicate"))
             return
 
         processes: list[subprocess.Popen] = []
@@ -150,7 +150,7 @@ class RawRecordingService:
                     (str(gssi), str(output), started, output.stat().st_size),
                 )
             # Keep the raw source alongside the MP3 for reprocessing/audit.
-            archived = raw_file.with_suffix(".raw")
+            archived = raw_file.with_name(raw_file.name[:-len(".ready")])
             os.replace(raw_file, archived)
             LOG.info("Rakaman GSSI %s berjaya dinyahkod: %s", gssi, output.name)
         except Exception:
