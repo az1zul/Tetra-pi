@@ -267,14 +267,14 @@ class TeliveLogCollectorTests(unittest.TestCase):
             root = Path(tmp)
             database = root / "dashboard.sqlite3"
             log_file = root / "telive.log"
-            initialize_database(database, mcc_text="502;Malaysia\\n")
+            initialize_database(database, mcc_text="502;Malaysia\n")
             upsert_group(database, gssi="90631", mcc="502", mnc="321", label="AFRS")
             log_file.write_text(
-                "20261224 09:00:00 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\\n"
-                "20261224 09:00:01 FUNC:D-CONNECT SSI:01313017 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\\n"
-                "20261225 21:15:15 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\\n"
-                "20261225 21:15:23 FUNC:D-TX CEASED SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:1 RX:1\\n"
-                "20261225 21:15:23 FUNC:AACH TN:4 DL_USAGE:5 UL_USAGE:1 RX:1\\n",
+                "20261224 09:00:00 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261224 09:00:01 FUNC:D-CONNECT SSI:01313017 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261225 21:15:15 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261225 21:15:23 FUNC:D-TX CEASED SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:1 RX:1\n"
+                "20261225 21:15:23 FUNC:AACH TN:4 DL_USAGE:5 UL_USAGE:1 RX:1\n",
                 encoding="utf-8",
             )
             TeliveLogCollector(database, log_file).poll_once()
