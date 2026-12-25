@@ -216,6 +216,7 @@ def initialize_database(
         for column, column_type in (
             ("source_file", "TEXT"),
             ("source_call_id", "TEXT"),
+            ("call_identifier", "TEXT"),
             ("from_issi", "TEXT"),
             ("to_issi", "TEXT"),
             ("receiver_id", "TEXT"),
