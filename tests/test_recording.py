@@ -101,12 +101,12 @@ class RecordingWorkerTests(unittest.TestCase):
             with sqlite3.connect(database) as connection:
                 row = connection.execute(
                     """
-                    SELECT gssi,format,state,source_file,from_issi,end_reason
+                    SELECT gssi,format,state,source_file,call_identifier,from_issi,end_reason
                     FROM recordings
                     """
                 ).fetchone()
             self.assertEqual(row, (
-                "90631","mp3","complete",raw.name,"1313017","uncertain-timeout"
+                "90631","mp3","complete",raw.name,"123","1313017","uncertain-timeout"
             ))
 
     def test_unselected_raw_file_is_retained_without_archiving(self):
