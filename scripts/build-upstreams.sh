@@ -89,6 +89,12 @@ unapply_telive_compat_fix() {
      grep -Fq 'timeout_receivers();'; then
     sed -i 's/timeout_receivers();/timeout_receivers(grxml_url);/' "$source_file"
   fi
+  header_file="$TELIVE_DIR/telive_receiver.h"
+  if [ -f "$header_file" ] &&
+     ! git -C "$TELIVE_DIR" show HEAD:telive_receiver.h 2>/dev/null |
+       grep -Fq '#include <time.h>'; then
+    sed -i '/^#include <time.h>$/d' "$header_file"
+  fi
 }
 
 unapply_telive_stereo2_patch() {
@@ -145,6 +151,10 @@ int get_scan_range(char *list,int item);' "$source_file"
   elif ! grep -Fq 'timeout_receivers();' "$source_file"; then
     echo "Tidak jumpa panggilan timeout_receivers() yang dijangka dalam $source_file" >&2
     exit 1
+  fi
+  header_file="$TELIVE_DIR/telive_receiver.h"
+  if ! grep -Fq '#include <time.h>' "$header_file"; then
+    sed -i '/^#include <stdint.h>$/a #include <time.h>' "$header_file"
   fi
 }
 
