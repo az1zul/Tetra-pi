@@ -200,21 +200,21 @@ PATCHES: dict[str, list[tuple[str, str]]] = {
             "            }\n",
         ),
         (
-            "             \"{\\\"freq\\\":%u,\\\"gain\\\":%.1f,\\\"offset\\\":%.0f,\\\"rssi\\\":%.1f,\"\n"
-            "             \"\\\"multi\\\":%s,\\\"channels\\\":%d,\\\"max_channels\\\":%d,\"\n"
-            "             \"\\\"scanning\\\":%s}\",\n"
-            "             ws->target_freq, ws->gain_db, ws->freq_offset,\n"
-            "             spectrum ? spectrum->rssi_db : 0.0f,\n"
-            "             ws->chmgr ? \"true\" : \"false\", nch, maxch,\n"
-            "             scanning ? \"true\" : \"false\");",
-            "             \"{\\\"freq\\\":%u,\\\"gain\\\":%.1f,\\\"offset\\\":%.0f,\\\"ppm\\\":%d,\\\"rssi\\\":%.1f,\"\n"
-            "             \"\\\"waterfall_enabled\\\":%s,\\\"multi\\\":%s,\\\"channels\\\":%d,\\\"max_channels\\\":%d,\"\n"
-            "             \"\\\"scanning\\\":%s}\",\n"
-            "             ws->target_freq, ws->gain_db, ws->freq_offset, ws->ppm,\n"
-            "             spectrum ? spectrum->rssi_db : 0.0f,\n"
-            "             spectrum_is_enabled(spectrum) ? \"true\" : \"false\",\n"
-            "             ws->chmgr ? \"true\" : \"false\", nch, maxch,\n"
-            "             scanning ? \"true\" : \"false\");",
+            "                 \"{\\\"freq\\\":%u,\\\"gain\\\":%.1f,\\\"offset\\\":%.0f,\\\"rssi\\\":%.1f,\"\n"
+            "                 \"\\\"multi\\\":%s,\\\"channels\\\":%d,\\\"max_channels\\\":%d,\"\n"
+            "                 \"\\\"scanning\\\":%s}\",\n"
+            "                 ws->target_freq, ws->gain_db, ws->freq_offset,\n"
+            "                 spectrum ? spectrum->rssi_db : 0.0f,\n"
+            "                 ws->chmgr ? \"true\" : \"false\", nch, maxch,\n"
+            "                 scanning ? \"true\" : \"false\");",
+            "                 \"{\\\"freq\\\":%u,\\\"gain\\\":%.1f,\\\"offset\\\":%.0f,\\\"ppm\\\":%d,\\\"rssi\\\":%.1f,\"\n"
+            "                 \"\\\"waterfall_enabled\\\":%s,\\\"multi\\\":%s,\\\"channels\\\":%d,\\\"max_channels\\\":%d,\"\n"
+            "                 \"\\\"scanning\\\":%s}\",\n"
+            "                 ws->target_freq, ws->gain_db, ws->freq_offset, ws->ppm,\n"
+            "                 spectrum ? spectrum->rssi_db : 0.0f,\n"
+            "                 spectrum_is_enabled(spectrum) ? \"true\" : \"false\",\n"
+            "                 ws->chmgr ? \"true\" : \"false\", nch, maxch,\n"
+            "                 scanning ? \"true\" : \"false\");",
         ),
         (
             "    /* --- POST /api/gain --- */\n",
