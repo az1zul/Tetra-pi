@@ -20,6 +20,15 @@ class TeliveEventParserTests(unittest.TestCase):
         self.assertEqual(event.fields["SSI"], "90611")
         self.assertEqual(event.fields["SSI2"], "1311002")
 
+    def test_native_timeslot_field_is_preserved(self):
+        for slot in ("1", "2", "3", "4"):
+            with self.subTest(slot=slot):
+                event = parse_telive_log_line(
+                    "20261224 19:42:10 FUNC:DSETUPDEC SSI:90631 IDX:7 TN:" + slot + " RX:1"
+                )
+                self.assertIsNotNone(event)
+                self.assertEqual(event.fields["TN"], slot)
+
     def test_telive_native_usage_key_without_cid(self):
         event = parse_telive_log_line(
             "20261223 21:24:45 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 RX:1"
@@ -122,9 +131,9 @@ class TeliveLogCollectorTests(unittest.TestCase):
             log_file.write_text(
                 "20261223 21:24:45 FUNC:NETINFO1 CCODE:01 MCC:01f6 MNC:0141 DLF:428118750 ULF:418118750 LA:1 CRYPT:1 RX:1\n"
                 "20261223 21:24:45 FUNC:FREQINFO2 DLF:428118750 RX:1\n"
-                "20261223 21:24:45 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 RX:1\n"
-                "20261223 21:24:46 FUNC:D-CONNECT SSI:01313017 IDX:029 IDT:6 ENCR:0 RX:1\n"
-                "20261223 21:24:47 FUNC:D-RELEASE SSI:00090631 IDX:000 IDT:1 ENCR:0 RX:1\n",
+                "20261223 21:24:45 FUNC:D-SETUP SSI:00090631 IDX:029 IDT:6 ENCR:0 TN:3 RX:1\n"
+                "20261223 21:24:46 FUNC:D-CONNECT SSI:01313017 IDX:029 IDT:6 ENCR:0 TN:3 RX:1\n"
+                "20261223 21:24:47 FUNC:D-RELEASE SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:3 RX:1\n",
                 encoding="utf-8",
             )
 
@@ -152,6 +161,7 @@ class TeliveLogCollectorTests(unittest.TestCase):
             self.assertEqual(call["mcc"], "502")
             self.assertEqual(call["mnc"], "321")
             self.assertEqual(call["main_carrier"], 428118750)
+            self.assertEqual(call["timeslot"], 3)
             self.assertEqual(
                 frame_types,
                 ["NETINFO1", "FREQINFO2", "D-SETUP", "D-CONNECT", "D-RELEASE"],
