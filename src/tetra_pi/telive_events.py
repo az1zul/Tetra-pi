@@ -247,20 +247,50 @@ def _match_group(
 def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     state = _CALL_STATES.get(event.function)
     call_id = _call_key(event)
-    if state is None or call_id is None:
+    if state is None:
         return
 
-    active = connection.execute(
-        """
-        SELECT id, state, raw_ssi_1, raw_ssi_2, call_type
-        FROM calls
-        WHERE source_call_id=? AND state IN ('setup', 'connected', 'active')
-        ORDER BY started_at DESC LIMIT 1
-        """,
-        (call_id,),
-    ).fetchone()
+    active = None
+    if call_id is not None:
+        active = connection.execute(
+            """
+            SELECT id, state, raw_ssi_1, raw_ssi_2, call_type
+            FROM calls
+            WHERE source_call_id=? AND state IN ('setup', 'connected', 'active')
+            ORDER BY started_at DESC LIMIT 1
+            """,
+            (call_id,),
+        ).fetchone()
 
     if state == "released":
+        # Some Telive D-RELEASE events carry IDX:000 and no CID. The upstream
+        # decoder warns that SSI alone can refer to more than one usage index,
+        # so only close a call when RX + SSI + network context identify exactly
+        # one active record.
+        if active is None:
+            receiver_id = _normalise_numeric_id(event.fields.get("RX"))
+            release_ssi = _normalise_numeric_id(
+                event.fields.get("SSI") or event.fields.get("SSI2")
+            )
+            mcc, mnc = _latest_network_context(connection)
+            if receiver_id and release_ssi:
+                matches = connection.execute(
+                    """
+                    SELECT id FROM calls
+                    WHERE receiver_id=? AND state IN ('setup', 'connected', 'active')
+                      AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
+                      AND (? IS NULL OR mcc=?)
+                      AND (? IS NULL OR mnc=?)
+                    ORDER BY started_at DESC
+                    LIMIT 2
+                    """,
+                    (
+                        receiver_id, release_ssi, release_ssi, release_ssi,
+                        mcc, mcc, mnc, mnc,
+                    ),
+                ).fetchall()
+                if len(matches) == 1:
+                    active = matches[0]
         if active is not None:
             connection.execute(
                 """
@@ -269,6 +299,9 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 """,
                 (event.received_at, int(event.encrypted), active["id"]),
             )
+        return
+
+    if call_id is None:
         return
 
     # The upstream Telive output emits SSI values in separate D-SETUP and
