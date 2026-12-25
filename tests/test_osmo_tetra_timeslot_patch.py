@@ -88,7 +88,8 @@ class OsmoTetraTimeslotPatchTests(unittest.TestCase):
             source = self.make_upstream_tree(root)
             source.write_text(
                 source.read_text(encoding="utf-8").replace(
-                    "tms->tsn+1", "tms->tsn"
+                    "tetra_get_cmce_pdut_name(req_type, 0)",
+                    "tetra_get_cmce_pdut_name_new(req_type, 0)",
                 ),
                 encoding="utf-8",
             )
