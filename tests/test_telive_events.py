@@ -93,7 +93,7 @@ class TeliveLogCollectorTests(unittest.TestCase):
                 ).fetchone()[0]
 
             self.assertEqual(frame_count, 4)
-            self.assertEqual(call[0], "123")
+            self.assertEqual(call[0], "RX1-IDX2")
             self.assertEqual(call[1], "signalling")
             self.assertEqual(call[2], "released")
             self.assertEqual(call[3], 0)
