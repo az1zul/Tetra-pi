@@ -255,44 +255,9 @@ def _match_group(
     return None
 
 
-def _call_key(event: TeliveEvent) -> str | None:
-    """Return a receiver-local usage key; RX+IDX is not a permanent session ID."""
-    receiver = _normalise_numeric_id(event.fields.get("RX"))
-    usage = _normalise_numeric_id(event.fields.get("IDX"))
-    if receiver is not None and usage is not None:
-        return f"RX{receiver}-IDX{usage}"
-    return event.call_id
-
-
 def _event_timeslot(event: TeliveEvent) -> str | None:
     value = _normalise_numeric_id(event.fields.get("TN"))
     return value if value in {"1","2","3","4"} else None
-
-
-def _match_group(
-    connection: sqlite3.Connection,
-    candidates: list[str],
-    mcc: str | None,
-    mnc: str | None,
-) -> tuple[str, str | None, str | None] | None:
-    for candidate in candidates:
-        if mcc is not None and mnc is not None:
-            row = connection.execute(
-                """
-                SELECT gssi, mcc, mnc FROM groups
-                WHERE gssi=? AND mcc=? AND mnc=? LIMIT 1
-                """,
-                (candidate, mcc, mnc),
-            ).fetchone()
-        else:
-            rows = connection.execute(
-                "SELECT gssi, mcc, mnc FROM groups WHERE gssi=? LIMIT 2",
-                (candidate,),
-            ).fetchall()
-            row = rows[0] if len(rows) == 1 else None
-        if row is not None:
-            return row[0], row[1], row[2]
-    return None
 
 
 
@@ -302,15 +267,20 @@ def _find_active_usage(
     receiver_id: str | None,
     usage_id: str | None,
     timeslot: str | None,
+    allow_unknown_timeslot: bool = True,
 ) -> sqlite3.Row | None:
     if not receiver_id or not usage_id:
         return None
+    slot_clause = (
+        "(? IS NULL OR timeslot=? OR timeslot IS NULL)"
+        if allow_unknown_timeslot else "(? IS NULL OR timeslot=?)"
+    )
     rows = connection.execute(
-        """
+        f"""
         SELECT * FROM calls
         WHERE receiver_id=? AND usage_id=?
           AND state IN ('setup','connected','active')
-          AND (? IS NULL OR timeslot=? OR timeslot IS NULL)
+          AND {slot_clause}
         ORDER BY started_at DESC LIMIT 2
         """,
         (receiver_id,usage_id,timeslot,timeslot),
@@ -324,14 +294,19 @@ def _find_active_group_on_slot(
     receiver_id: str | None,
     timeslot: str | None,
     gssi: str | None,
+    allow_unknown_timeslot: bool = True,
 ) -> sqlite3.Row | None:
     if not receiver_id or not gssi:
         return None
+    slot_clause = (
+        "(? IS NULL OR timeslot=? OR timeslot IS NULL)"
+        if allow_unknown_timeslot else "(? IS NULL OR timeslot=?)"
+    )
     rows = connection.execute(
-        """
+        f"""
         SELECT * FROM calls
         WHERE receiver_id=?
-          AND (? IS NULL OR timeslot=? OR timeslot IS NULL)
+          AND {slot_clause}
           AND state IN ('setup','connected','active')
           AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
         ORDER BY started_at DESC LIMIT 2
@@ -417,6 +392,15 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     )
 
     if state == "released":
+        if (
+            active is not None and timeslot is not None
+            and active["timeslot"] is None
+            and not (
+                call_identifier and active["call_identifier"]
+                and str(call_identifier) == str(active["call_identifier"])
+            )
+        ):
+            active = None
         if active is None and receiver_id and call_identifier:
             rows = connection.execute(
                 """
@@ -431,7 +415,8 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
             active = rows[0] if len(rows)==1 else None
         if active is None:
             active = _find_active_group_on_slot(
-                connection,receiver_id=receiver_id,timeslot=timeslot,gssi=observed_ssi
+                connection,receiver_id=receiver_id,timeslot=timeslot,
+                gssi=observed_ssi,allow_unknown_timeslot=False,
             )
         if active is not None:
             connection.execute(
