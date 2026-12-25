@@ -45,7 +45,12 @@ class RawRecordingService:
     def start(self) -> None:
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.recordings_dir.mkdir(parents=True, exist_ok=True)
-        self._sync_allowlist()
+        try:
+            self._sync_allowlist()
+        except Exception:
+            # Recording is optional: do not prevent the receiver from starting
+            # while the dashboard database is being initialized or migrated.
+            LOG.exception("REC GSSI allowlist belum boleh disegerakkan; akan cuba semula.")
         self._thread = threading.Thread(
             target=self._run, name="tetra-raw-recording", daemon=True
         )
