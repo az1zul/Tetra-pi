@@ -15,6 +15,7 @@ from tetra_pi.dashboard_db import (
     set_group_recording,
     upsert_group,
     upsert_radio_user,
+    validate_ttt_import,
 )
 
 
@@ -52,7 +53,13 @@ class DashboardDatabaseTests(unittest.TestCase):
             ),
             rec_gssi_text="90611\n90621\n",
         )
-        self.assertEqual(result, {"groups": 2, "users": 2, "recording_groups": 2})
+        self.assertEqual(
+            result,
+            {
+                "groups": 2, "users": 2, "recording_groups": 2,
+                "mcc": 0, "status_codes": 0, "unknown_protocols": 0,
+            },
+        )
         exported = export_ttt_records(self.database)
         self.assertEqual(
             exported["TETRA_GSSI.txt"],
@@ -64,6 +71,76 @@ class DashboardDatabaseTests(unittest.TestCase):
             "1312004;90621;502;321;SOC;8/12/2026 7:05:24 PM\n",
         )
         self.assertEqual(exported["TETRA_rec_gssi.txt"], "90611\n90621\n")
+
+    def test_ttt_all_managed_files_validate_import_and_export(self):
+        source_mcc = (
+            "340;Martinique (French Department of)\\n"
+            "340;Guadeloupe (French Department of)\\n"
+            "502;Malaysia\\n"
+        )
+        source_status = (
+            "# Define a message for status codes\\n"
+            "#  MCC;MNC;status_code;message\\n"
+            "#\\n"
+            "123;4;56789;This is a status code message test\\n"
+        )
+        source_unknown = (
+            "# Define a offset to start converting to text\\n"
+            "#  For unknown SDS UDT-4 protocols (e.g.User_Defined_xxx or Reserved_xxx)\\n"
+            "#\\n"
+            "#  MCC;MNC;procotolID;bin_parameters\\n"
+            "#\\n"
+            "123;4;User_Defined_192;e0,r0\\n"
+        )
+        source_groups = "90611;502;321;ATC-OPS;2;True\\n"
+        source_users = "1311002;90611;502;321;Aero-1;8/12/2026 7:48:29 PM\\n"
+        source_rec = "90611\\n"
+
+        preview = validate_ttt_import(
+            gssi_text=source_groups,
+            ssi_text=source_users,
+            rec_gssi_text=source_rec,
+            mcc_text=source_mcc,
+            status_codes_text=source_status,
+            unknown_protocols_text=source_unknown,
+        )
+        self.assertEqual(
+            preview,
+            {
+                "groups": 1, "users": 1, "recording_groups": 1,
+                "mcc": 3, "status_codes": 1, "unknown_protocols": 1,
+            },
+        )
+
+        imported = import_ttt_records(
+            self.database,
+            gssi_text=source_groups,
+            ssi_text=source_users,
+            rec_gssi_text=source_rec,
+            mcc_text=source_mcc,
+            status_codes_text=source_status,
+            unknown_protocols_text=source_unknown,
+        )
+        self.assertEqual(imported, preview)
+        exported = export_ttt_records(self.database)
+        self.assertEqual(exported["TETRA_mcc.txt"], source_mcc)
+        self.assertEqual(
+            exported["TETRA_status_codes.txt"],
+            "123;4;56789;This is a status code message test\\n",
+        )
+        self.assertEqual(
+            exported["TETRA_sds_unknown_protocol.txt"],
+            "123;4;User_Defined_192;e0,r0\\n",
+        )
+
+    def test_invalid_file_prevents_all_database_changes(self):
+        with self.assertRaises(ValueError):
+            import_ttt_records(
+                self.database,
+                gssi_text="90611;502;321;ATC-OPS;2;True\\n",
+                unknown_protocols_text="502;321;MissingParameters\\n",
+            )
+        self.assertEqual(list_groups(self.database), [])
 
     def test_rec_switch_updates_export_list(self):
         upsert_group(
