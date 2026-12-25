@@ -756,6 +756,7 @@
         const session = await api("/api/session");
         showApp(session);
         await loadOverview();
+        startLivePolling("overview");
       } catch (error) { $("#login-error").textContent = error.message; }
     });
 
