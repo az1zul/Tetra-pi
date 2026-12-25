@@ -1,6 +1,6 @@
 import unittest
 
-from tetra_pi.dashboard_app import build_timeslot_snapshot
+from tetra_pi.timeslot_status import build_timeslot_snapshot
 
 
 class TimeslotOverviewTests(unittest.TestCase):
