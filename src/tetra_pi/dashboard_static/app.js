@@ -1197,8 +1197,6 @@
       : minutes + ":" + remainder;
   }
 
-  let recordingProgressFrame = 0;
-
   function updateRecordingPlayer(audio, playingOverride = null) {
     const row = audio.closest("tr");
     if (!row) return;
@@ -1221,29 +1219,17 @@
     }
   }
 
-  function syncRecordingProgress() {
-    const body = $("#recordings-body");
-    const active = Array.from($(".recording-audio", body)).find(audio => !audio.paused && !audio.ended);
-    if (!active) {
-      recordingProgressFrame = 0;
-      return;
-    }
-    updateRecordingPlayer(active, true);
-    recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
-  }
-
   function wireRecordingPlayers() {
     const body = $("#recordings-body");
-    $(".recording-audio", body).forEach(audio => {
+    Array.from($(".recording-audio", body)).forEach(audio => {
       ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended", "seeking", "seeked"].forEach(name =>
         audio.addEventListener(name, () => updateRecordingPlayer(audio))
       );
       audio.addEventListener("play", () => {
-        $(".recording-audio", body).forEach(other => {
+        Array.from($(".recording-audio", body)).forEach(other => {
           if (other !== audio) other.pause();
         });
         updateRecordingPlayer(audio, true);
-        if (!recordingProgressFrame) recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
       });
       audio.addEventListener("pause", () => updateRecordingPlayer(audio, false));
       audio.addEventListener("ended", () => updateRecordingPlayer(audio, false));
@@ -1540,8 +1526,7 @@
         if (playback && typeof playback.then === "function") {
           playback.then(() => {
             updateRecordingPlayer(audio, true);
-            if (!recordingProgressFrame) recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
-          }).catch(error => {
+              }).catch(error => {
             updateRecordingPlayer(audio, false);
             showToast(error.message || "Audio tidak dapat dimainkan.", true);
           });
