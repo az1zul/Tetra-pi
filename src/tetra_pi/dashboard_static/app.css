@@ -372,7 +372,7 @@ tbody tr:last-child td { border-bottom:0; }
   font:600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   line-height:1.5; overflow-wrap:anywhere;
 }
-.recording-player { display:flex; align-items:center; gap:8px; width:190px; min-width:180px; }
+.recording-player { display:flex; align-items:center; gap:7px; width:170px; min-width:160px; }
 .recording-play-button {
   width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center;
   border:1px solid rgba(116,166,255,.55); border-radius:50%;
@@ -388,12 +388,12 @@ tbody tr:last-child td { border-bottom:0; }
   background:linear-gradient(145deg,#27b99b,#12816f);
   box-shadow:0 3px 10px rgba(18,129,111,.23);
 }
-.recording-player-track { display:grid; gap:5px; min-width:105px; flex:1; }
+.recording-player-track { display:grid; gap:6px; min-width:95px; flex:1; }
 .recording-seek { width:100%; height:8px; margin:0; accent-color:#48c7a7; cursor:pointer; }
 .recording-seek:disabled { opacity:.42; cursor:default; }
-.recording-player-time { color:#d0daec; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.recording-player-time { color:#d0daec; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .recording-audio { display:none; }
 @media (max-width:700px) {
-  .recording-player { width:190px; min-width:175px; gap:7px; }
+  .recording-player { width:170px; min-width:160px; gap:7px; }
   .recording-play-button { width:36px; height:36px; flex-basis:36px; }
 }
