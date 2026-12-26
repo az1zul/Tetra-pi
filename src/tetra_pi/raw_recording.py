@@ -18,6 +18,24 @@ LOG = logging.getLogger("tetra_pi.raw_recording")
 _NAME = re.compile(r"^gssi-(\d+)_usage-(\d+)_cid-(\d+)_start-(\d+)\.raw\.ready$")
 
 
+
+def _decimal_network_code(value: str | None) -> str:
+    """Return a network code as decimal; Telive may provide hexadecimal text."""
+    if value is None:
+        return "unknown"
+    raw = str(value).strip()
+    if not raw:
+        return "unknown"
+    try:
+        if raw.lower().startswith("0x"):
+            return str(int(raw, 16))
+        if any(character in "abcdefABCDEF" for character in raw):
+            return str(int(raw, 16))
+        return str(int(raw, 10))
+    except ValueError:
+        return "unknown"
+
+
 class RawRecordingService:
     """Synchronize dashboard REC groups and transcode completed clear-call files."""
 
@@ -95,18 +113,85 @@ class RawRecordingService:
                     self._last_error_log = now
             self._stop.wait(self.interval)
 
+
+    def _call_metadata(
+        self, gssi: int, cid: int, started_epoch: int
+    ) -> tuple[str, str, str]:
+        """Resolve the non-group radio ID and decimal network for one recording."""
+        try:
+            with sqlite3.connect(self.database, timeout=10) as connection:
+                connection.row_factory = sqlite3.Row
+                connection.execute("PRAGMA busy_timeout=10000")
+                rows = connection.execute(
+                    """
+                    SELECT id, source_call_id, started_at,
+                           raw_ssi_1, raw_ssi_2, from_issi, to_issi, mcc, mnc
+                    FROM calls
+                    WHERE gssi=?
+                    ORDER BY id DESC
+                    LIMIT 500
+                    """,
+                    (str(gssi),),
+                ).fetchall()
+        except sqlite3.Error:
+            LOG.exception(
+                "Metadata panggilan tidak dapat dibaca untuk GSSI %s CID %s.",
+                gssi, cid,
+            )
+            return "unknown", "unknown", "unknown"
+
+        matches = []
+        for row in rows:
+            try:
+                call_started = datetime.fromisoformat(str(row["started_at"])).astimezone()
+            except (TypeError, ValueError):
+                continue
+            delta = abs(call_started.timestamp() - started_epoch)
+            if delta <= 600:
+                cid_mismatch = str(row["source_call_id"] or "") != str(cid)
+                matches.append((cid_mismatch, delta, -int(row["id"]), row))
+        if not matches:
+            return "unknown", "unknown", "unknown"
+
+        row = min(matches, key=lambda item: item[:3])[3]
+        radio_id = "unknown"
+        for value in (
+            row["from_issi"], row["raw_ssi_1"], row["raw_ssi_2"], row["to_issi"],
+        ):
+            if value is None:
+                continue
+            try:
+                candidate = str(int(str(value).strip(), 10))
+            except ValueError:
+                continue
+            if candidate != str(gssi):
+                radio_id = candidate
+                break
+        return (
+            radio_id,
+            _decimal_network_code(row["mcc"]),
+            _decimal_network_code(row["mnc"]),
+        )
+
     def _transcode(self, raw_file: Path) -> None:
         match = _NAME.match(raw_file.name)
         if not match:
             LOG.warning("Nama fail raw tidak dikenali; fail dikekalkan: %s", raw_file)
             return
-        gssi, usage, cid, started_epoch = map(int, match.groups())
+        gssi, _usage, cid, started_epoch = map(int, match.groups())
         if not raw_file.is_file() or raw_file.stat().st_size < 1380:
             LOG.warning("Rakaman raw terlalu kecil; fail dikekalkan: %s", raw_file)
             return
 
-        started = datetime.fromtimestamp(started_epoch).astimezone().isoformat(timespec="seconds")
-        stem = f"{started_epoch}_gssi-{gssi}_cid-{cid}_usage-{usage}"
+        started_at = datetime.fromtimestamp(started_epoch).astimezone()
+        started = started_at.isoformat(timespec="seconds")
+        radio_id, mcc, mnc = self._call_metadata(gssi, cid, started_epoch)
+        base_stem = f"{started_at.strftime('%d%m%Y%H%M%S')}-{radio_id}-{gssi}-{mcc}_{mnc}"
+        stem = base_stem
+        collision = 1
+        while (self.recordings_dir / f"{stem}.mp3").exists():
+            collision += 1
+            stem = f"{base_stem}-{collision}"
         output = self.recordings_dir / f"{stem}.mp3"
         temporary = self.recordings_dir / f".{stem}.mp3.tmp"
         if output.exists():
