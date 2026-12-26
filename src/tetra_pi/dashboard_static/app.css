@@ -492,3 +492,50 @@ tbody tr:last-child td { border-bottom:0; }
   font-weight:450;
   line-height:1.2;
 }
+#tab-recordings .recording-player {
+  justify-content:flex-start;
+  margin:0;
+  gap:6px;
+}
+#tab-recordings .recording-player-track {
+  margin:0;
+  padding:0;
+}
+#tab-recordings .recording-seek {
+  appearance:none;
+  -webkit-appearance:none;
+  display:block;
+  box-sizing:border-box;
+  margin:0;
+  padding:0;
+  background:transparent;
+}
+#tab-recordings .recording-seek::-webkit-slider-runnable-track {
+  height:5px;
+  border-radius:999px;
+  background:#354255;
+}
+#tab-recordings .recording-seek::-webkit-slider-thumb {
+  appearance:none;
+  -webkit-appearance:none;
+  width:12px;
+  height:12px;
+  margin-top:-3.5px;
+  border:0;
+  border-radius:50%;
+  background:#48c7a7;
+  box-shadow:0 0 0 3px rgba(72,199,167,.15);
+}
+#tab-recordings .recording-seek::-moz-range-track {
+  height:5px;
+  border-radius:999px;
+  background:#354255;
+}
+#tab-recordings .recording-seek::-moz-range-thumb {
+  width:12px;
+  height:12px;
+  border:0;
+  border-radius:50%;
+  background:#48c7a7;
+  box-shadow:0 0 0 3px rgba(72,199,167,.15);
+}
