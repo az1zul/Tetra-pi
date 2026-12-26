@@ -1197,13 +1197,15 @@
       : minutes + ":" + remainder;
   }
 
-  function updateRecordingPlayer(audio) {
+  let recordingProgressFrame = 0;
+
+  function updateRecordingPlayer(audio, playingOverride = null) {
     const row = audio.closest("tr");
     if (!row) return;
     const button = row.querySelector("[data-recording-play]");
     const seek = row.querySelector("[data-recording-seek]");
     const time = row.querySelector("[data-recording-time]");
-    const playing = !audio.paused && !audio.ended;
+    const playing = playingOverride === null ? (!audio.paused && !audio.ended) : playingOverride;
     if (button) {
       button.classList.toggle("is-playing", playing);
       button.setAttribute("aria-label", playing ? "Pause recording" : "Play recording");
@@ -1219,17 +1221,32 @@
     }
   }
 
+  function syncRecordingProgress() {
+    const body = $("#recordings-body");
+    const active = $(".recording-audio", body).find(audio => !audio.paused && !audio.ended);
+    if (!active) {
+      recordingProgressFrame = 0;
+      return;
+    }
+    updateRecordingPlayer(active, true);
+    recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
+  }
+
   function wireRecordingPlayers() {
     const body = $("#recordings-body");
     $(".recording-audio", body).forEach(audio => {
-      ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended"].forEach(name =>
+      ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended", "seeking", "seeked"].forEach(name =>
         audio.addEventListener(name, () => updateRecordingPlayer(audio))
       );
       audio.addEventListener("play", () => {
         $(".recording-audio", body).forEach(other => {
           if (other !== audio) other.pause();
         });
+        updateRecordingPlayer(audio, true);
+        if (!recordingProgressFrame) recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
       });
+      audio.addEventListener("pause", () => updateRecordingPlayer(audio, false));
+      audio.addEventListener("ended", () => updateRecordingPlayer(audio, false));
       updateRecordingPlayer(audio);
     });
   }
@@ -1519,8 +1536,15 @@
       if (audio.paused) {
         if (audio.ended) audio.currentTime = 0;
         const playback = audio.play();
-        if (playback && typeof playback.catch === "function") {
-          playback.catch(error => showToast(error.message || "Audio tidak dapat dimainkan.", true));
+        updateRecordingPlayer(audio, true);
+        if (playback && typeof playback.then === "function") {
+          playback.then(() => {
+            updateRecordingPlayer(audio, true);
+            if (!recordingProgressFrame) recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
+          }).catch(error => {
+            updateRecordingPlayer(audio, false);
+            showToast(error.message || "Audio tidak dapat dimainkan.", true);
+          });
         }
       } else {
         audio.pause();
