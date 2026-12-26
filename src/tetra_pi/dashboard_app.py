@@ -745,7 +745,24 @@ def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
     with sqlite3.connect(DB_PATH) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
-            "SELECT * FROM recordings ORDER BY started_at DESC LIMIT ?", (limit,)
+            """
+            SELECT r.*, c.source_call_id, c.from_issi
+            FROM recordings AS r
+            LEFT JOIN calls AS c ON c.id = COALESCE(
+                r.call_id,
+                (
+                    SELECT match_call.id
+                    FROM calls AS match_call
+                    WHERE match_call.gssi = r.gssi
+                      AND substr(match_call.started_at, 1, 19) = substr(r.started_at, 1, 19)
+                    ORDER BY match_call.id DESC
+                    LIMIT 1
+                )
+            )
+            ORDER BY r.started_at DESC
+            LIMIT ?
+            """,
+            (limit,),
         ).fetchall()
     result: list[dict[str, Any]] = []
     for row in rows:
