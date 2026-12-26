@@ -1223,7 +1223,7 @@
 
   function syncRecordingProgress() {
     const body = $("#recordings-body");
-    const active = $(".recording-audio", body).find(audio => !audio.paused && !audio.ended);
+    const active = Array.from($(".recording-audio", body)).find(audio => !audio.paused && !audio.ended);
     if (!active) {
       recordingProgressFrame = 0;
       return;
