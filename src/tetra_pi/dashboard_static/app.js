@@ -1177,11 +1177,14 @@
 
   function recordingFileLabel(fileName) {
     const raw = String(fileName || "");
+    const current = raw.match(/^\d{14}-(\d+)-(\d+)-(\d+)_(\d+)\.mp3$/i);
+    if (current) return { label: raw || "—", title: raw, radioId: current[1] };
     const legacy = raw.match(/^(\d+)_gssi-(\d+)_cid-(\d+)_usage-(\d+)\.mp3$/i);
-    if (!legacy) return { label: raw || "—", title: raw };
+    if (!legacy) return { label: raw || "—", title: raw, radioId: "" };
     return {
       label: "GSSI " + legacy[2] + " · CID " + legacy[3] + " · Usage " + legacy[4] + ".mp3",
-      title: raw
+      title: raw,
+      radioId: ""
     };
   }
 
@@ -1214,6 +1217,10 @@
       if (icon) icon.textContent = playing ? "Ⅱ" : "▶";
     }
     if (time) time.textContent = formatAudioTime(audio.currentTime || 0) + " / " + formatAudioTime(audio.duration);
+    const durationCell = row.querySelector("[data-recording-duration]");
+    if (durationCell && Number.isFinite(audio.duration) && audio.duration > 0) {
+      durationCell.textContent = formatAudioTime(audio.duration);
+    }
     if (seek) {
       const ready = Number.isFinite(audio.duration) && audio.duration > 0;
       seek.disabled = !ready;
@@ -1265,9 +1272,9 @@
         '<tr><td><time class="frame-time" datetime="' + escapeHtml(recording.started_at || "") +
         '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
         escapeHtml(stamp.time) + '</time></td><td class="id-cell">' +
-        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || "—") +
-        '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
-        escapeHtml(recording.duration_seconds ?? "—") + '</td><td><span class="recording-file-name" title="' +
+        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.source_call_id || recording.call_id || "—") +
+        '</td><td>' + escapeHtml(recording.from_issi || file.radioId || "—") + '</td><td data-recording-duration>' +
+        escapeHtml(formatAudioTime(recording.duration_seconds)) + '</td><td><span class="recording-file-name" title="' +
         escapeHtml(file.title) + '">' + escapeHtml(file.label) + '</span></td><td>' +
         '<div class="recording-player"><button type="button" class="recording-play-button" data-recording-play ' +
         'aria-label="Play recording" title="Play recording"><span aria-hidden="true">▶</span></button>' +
@@ -1275,7 +1282,7 @@
         'min="0" max="1000" step="1" value="0" disabled aria-label="Seek in recording">' +
         '<small class="recording-player-time" data-recording-time>0:00 / ' +
         escapeHtml(formatAudioTime(recording.duration_seconds)) + '</small></div>' +
-        '<audio class="recording-audio" preload="none" data-duration="' +
+        '<audio class="recording-audio" preload="metadata" data-duration="' +
         escapeHtml(recording.duration_seconds ?? "") + '" src="/api/recordings/' +
         encodeURIComponent(recording.id) + '/audio"></audio></div></td></tr>';
     }).join("");
