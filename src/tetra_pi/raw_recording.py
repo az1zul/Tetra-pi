@@ -196,7 +196,7 @@ class RawRecordingService:
                     [
                         self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                         "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "pipe:0",
-                        "-af", "loudnorm=I=-16:TP=-1.0:LRA=7",
+                        "-af", "loudnorm=I=-16:TP=-1.0:LRA=7,aformat=sample_fmts=s16:sample_rates=8000:channel_layouts=mono",
                         "-ar", "8000", "-ac", "1",
                         "-codec:a", "libmp3lame", "-b:a", "24k", "-f", "mp3",
                         str(output),
@@ -230,7 +230,7 @@ class RawRecordingService:
             [
                 self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                 "-i", str(source),
-                "-af", "loudnorm=I=-16:TP=-1.0:LRA=7",
+                "-af", "loudnorm=I=-16:TP=-1.0:LRA=7,aformat=sample_fmts=s16:sample_rates=8000:channel_layouts=mono",
                 "-ar", "8000", "-ac", "1",
                 "-codec:a", "libmp3lame", "-b:a", "24k", "-f", "mp3",
                 str(output),
