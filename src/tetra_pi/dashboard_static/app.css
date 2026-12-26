@@ -365,3 +365,35 @@ tbody tr:last-child td { border-bottom:0; }
 @media (max-width:520px) {
   .timeslot-card-body { grid-template-columns:1fr; gap:9px; }
 }
+
+/* Compact recording playback controls */
+.recording-file-name {
+  display:inline-block; max-width:240px; color:#b8c8e6;
+  font:600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height:1.45; overflow-wrap:anywhere;
+}
+.recording-player { display:flex; align-items:center; gap:9px; width:220px; min-width:200px; }
+.recording-play-button {
+  width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center;
+  border:1px solid rgba(116,166,255,.55); border-radius:50%;
+  background:linear-gradient(145deg,#3984f6,#2255c7); color:#f6f9ff;
+  font-size:14px; font-weight:800; cursor:pointer;
+  box-shadow:0 3px 10px rgba(30,91,204,.25);
+  transition:transform .15s ease, filter .15s ease, background .15s ease;
+}
+.recording-play-button:hover { filter:brightness(1.12); transform:translateY(-1px); }
+.recording-play-button:focus-visible { outline:2px solid #9ac4ff; outline-offset:3px; }
+.recording-play-button.is-playing {
+  border-color:rgba(87,213,185,.58);
+  background:linear-gradient(145deg,#27b99b,#12816f);
+  box-shadow:0 3px 10px rgba(18,129,111,.23);
+}
+.recording-player-track { display:grid; gap:5px; min-width:120px; flex:1; }
+.recording-seek { width:100%; height:7px; margin:0; accent-color:#48c7a7; cursor:pointer; }
+.recording-seek:disabled { opacity:.42; cursor:default; }
+.recording-player-time { color:#91a0b8; font-size:9px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.recording-audio { display:none; }
+@media (max-width:700px) {
+  .recording-player { width:200px; min-width:180px; gap:8px; }
+  .recording-play-button { width:36px; height:36px; flex-basis:36px; }
+}
