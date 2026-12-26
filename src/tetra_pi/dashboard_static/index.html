@@ -374,7 +374,8 @@
       <section id="tab-recordings" class="tab-panel">
         <div class="panel">
           <div class="toolbar"><div><h2>Recordings</h2><p class="muted small">Per-call MP3 archive for selected talkgroups</p></div><button id="refresh-recordings" class="quiet-button">Refresh</button></div>
-          <div class="table-wrap"><table><thead><tr><th>Time</th><th>ISSI</th><th>GSSI</th><th>Duration</th><th>File</th><th>Audio</th></tr></thead><tbody id="recordings-body"></tbody></table></div>
+          <div class="recording-bulk-toolbar"><label class="recording-select-all"><input id="recordings-select-all" type="checkbox"> Select all</label><span id="recordings-selection-count" class="muted small">0 selected</span><div class="recording-bulk-actions"><button id="recordings-download" class="quiet-button" disabled>Download selected</button><button id="recordings-join" class="quiet-button" disabled>Join selected</button><button id="recordings-delete" class="danger-button" disabled>Delete selected</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th class="recording-select-cell"></th><th>Time</th><th>ISSI</th><th>GSSI</th><th>Duration</th><th>File</th><th>Audio</th></tr></thead><tbody id="recordings-body"></tbody></table></div>
           <div id="recordings-empty" class="empty-state">Belum ada rakaman MP3. REC boleh dipilih mengikut TG dalam tab Groups; rakaman sebenar akan diaktifkan selepas call/audio matching diuji.</div>
         </div>
       </section>
