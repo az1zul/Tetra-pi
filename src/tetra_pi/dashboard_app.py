@@ -14,8 +14,10 @@ import os
 from io import BytesIO
 from pathlib import Path
 import secrets
+import shutil
 import sqlite3
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -30,6 +32,7 @@ from .receiver_events import ReceiverLogCollector, get_receiver_status
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from .log_retention import RETENTION_CHOICES, list_archived_logs, purge_archived_logs
 from .timeslot_status import build_timeslot_snapshot
@@ -135,6 +138,10 @@ class GroupDelete(BaseModel):
 
 class RecordingSelection(BaseModel):
     enabled: bool
+
+
+class RecordingBatchInput(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
 
 
 class UserInput(BaseModel):
@@ -770,6 +777,120 @@ def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
         item["file_name"] = Path(str(item.pop("file_path"))).name
         result.append(item)
     return result
+
+
+def _selected_recording_rows(ids: list[int]) -> list[sqlite3.Row]:
+    selected_ids = sorted(set(ids))
+    if not selected_ids:
+        raise HTTPException(status_code=422, detail="Pilih sekurang-kurangnya satu rakaman.")
+    placeholders = ",".join("?" for _ in selected_ids)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            f"SELECT id, file_path, format, started_at, state FROM recordings WHERE id IN ({placeholders})",
+            selected_ids,
+        ).fetchall()
+    if len(rows) != len(selected_ids):
+        raise HTTPException(status_code=404, detail="Sebahagian rakaman yang dipilih tidak dijumpai.")
+    rows = sorted(rows, key=lambda row: (str(row["started_at"] or ""), int(row["id"])))
+    for row in rows:
+        if str(row["state"]).lower() != "complete":
+            raise HTTPException(status_code=409, detail="Tindakan hanya tersedia untuk rakaman yang telah lengkap.")
+        path = Path(str(row["file_path"])).resolve()
+        try:
+            path.relative_to(RECORDINGS_DIR)
+        except ValueError as exc:
+            raise HTTPException(status_code=403, detail="Laluan rakaman di luar direktori dibenarkan.") from exc
+        if str(row["format"]).lower() != "mp3" or path.suffix.lower() != ".mp3" or not path.is_file():
+            raise HTTPException(status_code=404, detail="Fail MP3 rakaman tidak dijumpai.")
+    return rows
+
+
+@app.post("/api/recordings/download")
+def download_recordings(payload: RecordingBatchInput, request: Request) -> FileResponse:
+    _require_login(request)
+    rows = _selected_recording_rows(payload.ids)
+    temp_dir = Path(tempfile.mkdtemp(prefix="tetra-pi-download-"))
+    archive = temp_dir / "tetra-pi-recordings.zip"
+    try:
+        with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+            used_names: set[str] = set()
+            for row in rows:
+                source = Path(str(row["file_path"])).resolve()
+                name = source.name
+                if name in used_names:
+                    name = f"{source.stem}-{row['id']}{source.suffix}"
+                used_names.add(name)
+                bundle.write(source, arcname=name)
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
+    return FileResponse(
+        archive,
+        media_type="application/zip",
+        filename="tetra-pi-recordings.zip",
+        background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
+    )
+
+
+@app.post("/api/recordings/join")
+def join_recordings(payload: RecordingBatchInput, request: Request) -> FileResponse:
+    _require_login(request)
+    rows = _selected_recording_rows(payload.ids)
+    if shutil.which("ffmpeg") is None:
+        raise HTTPException(status_code=503, detail="ffmpeg tidak dijumpai pada Pi.")
+    temp_dir = Path(tempfile.mkdtemp(prefix="tetra-pi-joined-"))
+    concat_list = temp_dir / "inputs.txt"
+    output = temp_dir / "tetra-pi-joined.mp3"
+    try:
+        entries = []
+        for index, row in enumerate(rows):
+            source = Path(str(row["file_path"])).resolve()
+            link = temp_dir / f"{index:04d}.mp3"
+            link.symlink_to(source)
+            entries.append(f"file '{link.as_posix()}'")
+        concat_list.write_text("\n".join(entries) + "\n", encoding="utf-8")
+        result = subprocess.run(
+            [
+                "ffmpeg", "-nostdin", "-v", "error", "-f", "concat", "-safe", "0",
+                "-i", str(concat_list), "-vn", "-codec:a", "libmp3lame", "-q:a", "2",
+                "-y", str(output),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        if result.returncode != 0 or not output.is_file():
+            detail = (result.stderr or "ffmpeg gagal mencantum audio.").strip()[-1200:]
+            raise HTTPException(status_code=422, detail=detail)
+    except subprocess.TimeoutExpired as exc:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise HTTPException(status_code=504, detail="Cantuman audio mengambil masa terlalu lama.") from exc
+    except HTTPException:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
+    except Exception:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        raise
+    return FileResponse(
+        output,
+        media_type="audio/mpeg",
+        filename="tetra-pi-joined.mp3",
+        background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
+    )
+
+
+@app.delete("/api/recordings")
+def delete_recordings(payload: RecordingBatchInput, request: Request) -> dict[str, int]:
+    _require_lan_admin(request)
+    rows = _selected_recording_rows(payload.ids)
+    paths = [Path(str(row["file_path"])).resolve() for row in rows]
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.executemany("DELETE FROM recordings WHERE id=?", [(int(row["id"]),) for row in rows])
+    for path in paths:
+        path.unlink(missing_ok=True)
+    return {"deleted": len(rows)}
 
 
 @app.get("/api/recordings/{recording_id}/audio")
