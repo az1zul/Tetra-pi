@@ -99,12 +99,12 @@ button { cursor:pointer; }
   padding-bottom:11px; margin-bottom:12px; border-bottom:1px solid rgba(58,70,91,.7);
 }
 .timeslot-card-head strong {
-  color:#e5ecfa; font-size:14px; font-weight:850; letter-spacing:.06em;
+  color:#e5ecfa; font-size:15px; font-weight:850; letter-spacing:.06em;
 }
 .timeslot-status {
   display:inline-flex; align-items:center; gap:6px; border:1px solid #354154;
   background:#171e2a; color:#8d9bb2; border-radius:999px; padding:4px 8px;
-  font-size:8px; font-weight:850; letter-spacing:.08em;
+  font-size:9px; font-weight:850; letter-spacing:.08em;
 }
 .timeslot-card.active .timeslot-status {
   color:#8de0b8; border-color:#285843; background:rgba(16,52,39,.72);
@@ -112,19 +112,37 @@ button { cursor:pointer; }
 .timeslot-card.setup .timeslot-status {
   color:#e2c184; border-color:#66502d; background:rgba(65,48,23,.72);
 }
-.timeslot-field { display:flex; flex-direction:column; gap:4px; margin:10px 0 12px; min-width:0; }
+.timeslot-card-body { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.timeslot-field { min-width:0; padding:2px 0; }
+.timeslot-field-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:5px; }
 .timeslot-field > span {
-  color:#8290a8; font-size:8px; font-weight:850; letter-spacing:.11em;
+  color:#8290a8; font-size:9px; font-weight:850; letter-spacing:.09em;
 }
+.timeslot-field-head > span { color:#8290a8; font-size:9px; font-weight:850; letter-spacing:.08em; }
 .timeslot-field > strong {
-  color:#dce7fa; font:700 16px ui-monospace,SFMono-Regular,Consolas,monospace;
+  color:#dce7fa; font:700 17px ui-monospace,SFMono-Regular,Consolas,monospace;
   overflow-wrap:anywhere;
 }
+.timeslot-value-row { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
+.timeslot-value-row > strong { color:#dce7fa; font:700 17px ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
 .timeslot-card.active .timeslot-field > strong { color:#b9e9d1; }
-.timeslot-field > small {
-  color:#91a0b8; font-size:9px; overflow-wrap:anywhere; line-height:1.4;
+.timeslot-card.active .timeslot-value-row > strong { color:#b9e9d1; }
+.timeslot-alias {
+  color:#a8b6ca; font-size:10px; font-weight:600; overflow-wrap:anywhere; line-height:1.35;
 }
 .timeslot-field .slot-empty { color:#657188; font-size:12px; font-weight:600; }
+.slot-edit-button {
+  flex:0 0 auto; padding:2px 0; border:0; background:transparent; color:#8baeff;
+  font-size:9px; font-weight:700;
+}
+.slot-edit-button:hover { color:#d2e0ff; text-decoration:underline; }
+.slot-inline-form { display:grid; gap:6px; min-width:0; }
+.slot-inline-form input {
+  width:100%; min-width:0; min-height:31px; padding:6px 8px;
+  border:1px solid #3a4b69; border-radius:6px; background:#0d121b; color:var(--text); font-size:11px;
+}
+.slot-inline-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.slot-inline-actions button { padding:5px 8px; font-size:10px; }
 .timeslot-card-foot {
   display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px;
   border-top:1px solid rgba(58,70,91,.65); padding-top:9px; margin-top:11px;
@@ -335,11 +353,15 @@ tbody tr:last-child td { border-bottom:0; }
 @media (max-width:420px) {
   .timeslot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   .timeslot-card { padding:11px; }
-  .timeslot-card-head strong { font-size:12px; }
-  .timeslot-field > strong { font-size:13px; }
+  .timeslot-card-head strong { font-size:13px; }
+  .timeslot-value-row > strong { font-size:14px; }
+  .timeslot-alias { font-size:9px; }
   .status-grid { gap:8px; }
   .status-card { min-height:107px; }
   .form-grid, .import-grid { grid-template-columns:1fr; }
   .form-grid .form-check { padding-top:0; }
   .heading-meta { display:none; }
+}
+@media (max-width:520px) {
+  .timeslot-card-body { grid-template-columns:1fr; gap:9px; }
 }

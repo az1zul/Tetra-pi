@@ -8,6 +8,7 @@
     frames: [], recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
+    slotAliasEditor: null,
     editingUser: null, editingUserInline: false, activeTab: "overview", toastTimer: null,
     livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
     callsLoading: false, tttImportPayload: null
@@ -471,32 +472,117 @@
       return '<article class="timeslot-card ' + (setup ? "setup" : active ? "active" : "idle") + '">' +
         '<div class="timeslot-card-head"><strong>TS' + escapeHtml(slot.timeslot) +
         '</strong><span class="timeslot-status">' + escapeHtml(status) + '</span></div>' +
-        '<div class="timeslot-field"><span>RADIO ID / ISSI</span>' +
-        '<strong class="' + (radioId === "—" ? "slot-empty" : "") + '">' + escapeHtml(radioId) + '</strong>' +
-        '<small>' + escapeHtml(radioLabel) + '</small></div>' +
-        '<div class="timeslot-field"><span>' + escapeHtml(secondLabel) + '</span>' +
-        '<strong class="' + (secondId === "—" ? "slot-empty" : "") + '">' + escapeHtml(secondId) + '</strong>' +
-        '<small>' + escapeHtml(secondName) + '</small></div>' +
+        '<div class="timeslot-card-body">' +
+        renderTimeslotField(slot, "radio", "RADIO ID / ISSI", radioId, radioLabel, active && Boolean(slot.gssi)) +
+        renderTimeslotField(slot, slot.gssi ? "group" : "peer", secondLabel, secondId, secondName, active && Boolean(slot.gssi)) +
+        '</div>' +
         '<div class="timeslot-card-foot"><span>' + escapeHtml(encrypted) + '</span><span>' +
         escapeHtml(started) + '</span></div></article>';
     }).join("");
   }
 
+  function renderTimeslotField(slot, kind, title, value, alias, editable) {
+    const id = value || "—";
+    const canEdit = state.admin && editable && id !== "—";
+    const editor = state.slotAliasEditor;
+    const isEditing = editor && editor.timeslot === Number(slot.timeslot) && editor.kind === kind;
+    const action = canEdit
+      ? '<button type="button" class="slot-edit-button" data-slot-action="edit" data-kind="' + kind +
+        '" data-timeslot="' + escapeHtml(slot.timeslot) + '" aria-label="Edit ' + escapeHtml(title) +
+        ' alias">Edit</button>'
+      : "";
+    const contents = isEditing
+      ? '<form class="slot-inline-form" data-slot-alias-form data-kind="' + kind + '">' +
+        '<input name="label" data-slot-alias-input maxlength="30" value="' + escapeHtml(editor.draft) +
+        '" aria-label="' + escapeHtml(title) + ' alias">' +
+        '<div class="slot-inline-actions"><button type="submit" class="primary">Save</button>' +
+        '<button type="button" class="quiet-button" data-slot-action="cancel">Cancel</button></div></form>'
+      : '<div class="timeslot-value-row"><strong class="' + (id === "—" ? "slot-empty" : "") + '">' +
+        escapeHtml(id) + '</strong><small class="timeslot-alias">' + escapeHtml(alias || "—") + '</small></div>';
+    return '<div class="timeslot-field"><div class="timeslot-field-head"><span>' + escapeHtml(title) +
+      '</span>' + action + '</div>' + contents + '</div>';
+  }
+
+  function openTimeslotAliasEditor(slot, kind) {
+    if (!state.admin) return showToast("Edit hanya dibenarkan melalui LAN.", true);
+    const identity = kind === "radio" ? slot.radio_id : slot.gssi;
+    if (!identity || !slot.gssi) return showToast("Alias hanya boleh diedit untuk panggilan kumpulan.", true);
+    state.slotAliasEditor = {
+      timeslot: Number(slot.timeslot),
+      kind,
+      radioId: String(slot.radio_id || ""),
+      gssi: String(slot.gssi),
+      mcc: slot.mcc == null ? "" : String(slot.mcc),
+      mnc: slot.mnc == null ? "" : String(slot.mnc),
+      draft: kind === "radio" ? (slot.radio_label || "") : (slot.gssi_label || "")
+    };
+    renderTimeslots();
+    $("#timeslot-grid [data-slot-alias-input]")?.focus();
+  }
+
+  function cancelTimeslotAliasEdit() {
+    state.slotAliasEditor = null;
+    renderTimeslots();
+  }
+
+  async function saveTimeslotAlias(event) {
+    event.preventDefault();
+    if (!state.admin || !state.slotAliasEditor) return;
+    const editor = state.slotAliasEditor;
+    const label = event.currentTarget.elements.label.value.trim();
+    try {
+      const groups = await api("/api/groups");
+      const group = groups.find(item => item.gssi === editor.gssi &&
+        (!editor.mcc || item.mcc === editor.mcc) && (!editor.mnc || item.mnc === editor.mnc));
+      const mcc = editor.mcc || group?.mcc || "502";
+      const mnc = editor.mnc || group?.mnc || "321";
+      if (editor.kind === "group") {
+        await api("/api/groups", {
+          method: "POST",
+          body: JSON.stringify({
+            gssi: editor.gssi, mcc, mnc, label,
+            priority: group?.priority ?? 0,
+            lockout_skip: Boolean(group?.lockout_skip)
+          })
+        });
+      } else {
+        const users = await api("/api/users");
+        const user = users.find(item => item.issi === editor.radioId && item.gssi === editor.gssi &&
+          item.mcc === mcc && item.mnc === mnc);
+        await api("/api/users", {
+          method: "POST",
+          body: JSON.stringify({
+            issi: editor.radioId, gssi: editor.gssi, mcc, mnc, label,
+            last_seen: user?.last_seen || ""
+          })
+        });
+      }
+      state.slotAliasEditor = null;
+      showToast(editor.kind === "radio" ? "Radio alias saved." : "Talkgroup alias saved.");
+      await loadTimeslots();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
   async function loadTimeslots() {
     try {
       state.slots = await api("/api/slots");
-      renderTimeslots();
+      if (!state.slotAliasEditor) renderTimeslots();
     } catch (error) {
       $("#timeslot-update-status").textContent = "Timeslot data unavailable";
-      $("#timeslot-grid").innerHTML = [1, 2, 3, 4].map(number =>
-        '<article class="timeslot-card idle"><div class="timeslot-card-head"><strong>TS' +
-        number + '</strong><span class="timeslot-status">NO DATA</span></div>' +
-        '<div class="timeslot-field"><span>RADIO ID / ISSI</span><strong class="slot-empty">—</strong>' +
-        '<small>Waiting for decoder metadata</small></div><div class="timeslot-field">' +
-        '<span>TALK GROUP / TGID</span><strong class="slot-empty">—</strong>' +
-        '<small>' + escapeHtml(error.message) + '</small></div>' +
-        '<div class="timeslot-card-foot"><span>NO DATA</span><span>—</span></div></article>'
-      ).join("");
+      if (!state.slotAliasEditor) {
+        $("#timeslot-grid").innerHTML = [1, 2, 3, 4].map(number =>
+          '<article class="timeslot-card idle"><div class="timeslot-card-head"><strong>TS' +
+          number + '</strong><span class="timeslot-status">NO DATA</span></div>' +
+          '<div class="timeslot-card-body"><div class="timeslot-field"><div class="timeslot-field-head">' +
+          '<span>RADIO ID / ISSI</span></div><div class="timeslot-value-row"><strong class="slot-empty">—</strong>' +
+          '<small class="timeslot-alias">Waiting for decoder metadata</small></div></div><div class="timeslot-field">' +
+          '<div class="timeslot-field-head"><span>TALK GROUP / TGID</span></div><div class="timeslot-value-row">' +
+          '<strong class="slot-empty">—</strong><small class="timeslot-alias">' + escapeHtml(error.message) +
+          '</small></div></div></div><div class="timeslot-card-foot"><span>NO DATA</span><span>—</span></div></article>'
+        ).join("");
+      }
     }
   }
 
@@ -1313,6 +1399,20 @@
       const user = state.users.find(item => item.issi === button.dataset.issi && item.gssi === button.dataset.gssi && item.mcc === button.dataset.mcc && item.mnc === button.dataset.mnc);
       if (button.dataset.action === "edit-user") openUserEditor(user);
       if (button.dataset.action === "delete-user") removeUser(button);
+    });
+
+    $("#timeslot-grid").addEventListener("click", event => {
+      const button = event.target.closest("[data-slot-action]");
+      if (!button) return;
+      if (button.dataset.slotAction === "cancel") {
+        cancelTimeslotAliasEdit();
+        return;
+      }
+      const slot = state.slots.find(item => Number(item.timeslot) === Number(button.dataset.timeslot));
+      if (slot) openTimeslotAliasEditor(slot, button.dataset.kind);
+    });
+    $("#timeslot-grid").addEventListener("submit", event => {
+      if (event.target.matches("[data-slot-alias-form]")) saveTimeslotAlias(event);
     });
 
     $("#call-group-filter").addEventListener("change", renderCalls);

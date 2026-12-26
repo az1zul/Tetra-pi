@@ -21,6 +21,8 @@ def build_timeslot_snapshot(call_rows: list[dict[str, Any]]) -> list[dict[str, A
             "encrypted": False,
             "started_at": None,
             "call_id": None,
+            "mcc": None,
+            "mnc": None,
         }
         for number in range(1, 5)
     }
@@ -50,6 +52,8 @@ def build_timeslot_snapshot(call_rows: list[dict[str, Any]]) -> list[dict[str, A
         slot["encrypted"] = bool(call.get("encrypted"))
         slot["started_at"] = call.get("started_at")
         slot["call_id"] = call.get("source_call_id")
+        slot["mcc"] = call.get("mcc")
+        slot["mnc"] = call.get("mnc")
 
         identities = [
             (call.get("raw_ssi_1"), call.get("raw_ssi_1_label")),
