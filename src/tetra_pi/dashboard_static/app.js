@@ -5,6 +5,7 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
+    selectedRecordingIds: new Set(),
     frames: [], recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
@@ -1271,13 +1272,94 @@
     });
   }
 
+  function updateRecordingSelectionUi() {
+    const selectable = state.recordings.filter(recording => String(recording.state || "complete").toLowerCase() === "complete");
+    const selectedCount = state.selectedRecordingIds.size;
+    const selectAll = $("#recordings-select-all");
+    selectAll.checked = selectable.length > 0 && selectable.every(recording => state.selectedRecordingIds.has(Number(recording.id)));
+    selectAll.indeterminate = selectedCount > 0 && !selectAll.checked;
+    $("#recordings-selection-count").textContent = selectedCount + " selected";
+    $("#recordings-download").disabled = selectedCount === 0;
+    $("#recordings-join").disabled = selectedCount === 0;
+    $("#recordings-delete").disabled = selectedCount === 0 || !state.admin;
+  }
+
+  function setAllRecordingSelections(checked) {
+    state.selectedRecordingIds.clear();
+    if (checked) {
+      state.recordings.forEach(recording => {
+        if (String(recording.state || "complete").toLowerCase() === "complete") {
+          state.selectedRecordingIds.add(Number(recording.id));
+        }
+      });
+    }
+    $$("#recordings-body [data-recording-select]").forEach(input => {
+      input.checked = checked && !input.disabled;
+    });
+    updateRecordingSelectionUi();
+  }
+
+  async function downloadRecordingBatch(endpoint, filename, successMessage) {
+    const ids = [...state.selectedRecordingIds];
+    if (!ids.length) return;
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids })
+      });
+      if (response.status === 401) {
+        showLogin();
+        throw new Error("Sesi telah tamat. Sila log masuk semula.");
+      }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || "Permintaan gagal (" + response.status + ").");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(successMessage);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  async function deleteSelectedRecordings() {
+    const ids = [...state.selectedRecordingIds];
+    if (!ids.length || !state.admin) return;
+    if (!confirm("Padam " + ids.length + " rakaman terpilih? Fail audio ini tidak boleh dipulihkan.")) return;
+    try {
+      const result = await api("/api/recordings", {
+        method: "DELETE",
+        body: JSON.stringify({ ids })
+      });
+      state.selectedRecordingIds.clear();
+      showToast(result.deleted + " rakaman dipadam.");
+      await loadRecordings();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
   async function loadRecordings() {
     state.recordings = await api("/api/recordings?limit=500");
+    const availableIds = new Set(state.recordings.map(recording => Number(recording.id)));
+    state.selectedRecordingIds = new Set(
+      [...state.selectedRecordingIds].filter(id => availableIds.has(Number(id)))
+    );
     let lastDateKey = "";
     $("#recordings-body").innerHTML = state.recordings.map(recording => {
       const stamp = frameTimeParts(recording.started_at);
       const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
-        ? '<tr class="date-divider"><td colspan="6">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+        ? '<tr class="date-divider"><td colspan="7">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
         : "";
       if (stamp.dateKey) lastDateKey = stamp.dateKey;
       const file = recordingFileLabel(recording.file_name);
@@ -1294,10 +1376,14 @@
         (!file.mcc || String(item.mcc) === file.mcc) &&
         (!file.mnc || String(item.mnc) === file.mnc)
       );
+      const selectable = String(recording.state || "complete").toLowerCase() === "complete";
+      const checked = state.selectedRecordingIds.has(Number(recording.id)) ? " checked" : "";
       return dateDivider +
-        '<tr><td><time class="frame-time" datetime="' + escapeHtml(recording.started_at || "") +
-        '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
-        escapeHtml(stamp.time) + '</time></td>' +
+        '<tr><td class="recording-select-cell"><input type="checkbox" data-recording-select value="' +
+        escapeHtml(recording.id) + '"' + checked + (selectable ? "" : " disabled") +
+        ' aria-label="Select recording ' + escapeHtml(file.title) + '"></td><td><time class="frame-time" datetime="' +
+        escapeHtml(recording.started_at || "") + '" title="' + escapeHtml(stamp.tooltip) +
+        '" aria-label="' + escapeHtml(stamp.tooltip) + '">' + escapeHtml(stamp.time) + '</time></td>' +
         recordingIdentityCell(issi, user?.label) +
         recordingIdentityCell(gssi, group?.label) +
         '<td data-recording-duration>' + escapeHtml(formatAudioTime(recording.duration_seconds)) +
@@ -1314,6 +1400,7 @@
         encodeURIComponent(recording.id) + '/audio"></audio></div></td></tr>';
     }).join("");
     wireRecordingPlayers();
+    updateRecordingSelectionUi();
     $("#recordings-empty").classList.toggle("hidden", state.recordings.length > 0);
   }
 
@@ -1592,6 +1679,20 @@
       audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
       updateRecordingPlayer(audio);
     });
+    $("#recordings-select-all").addEventListener("change", event => setAllRecordingSelections(event.currentTarget.checked));
+    $("#recordings-body").addEventListener("change", event => {
+      const checkbox = event.target.closest("[data-recording-select]");
+      if (!checkbox) return;
+      const id = Number(checkbox.value);
+      if (checkbox.checked) state.selectedRecordingIds.add(id);
+      else state.selectedRecordingIds.delete(id);
+      updateRecordingSelectionUi();
+    });
+    $("#recordings-download").addEventListener("click", () =>
+      downloadRecordingBatch("/api/recordings/download", "tetra-pi-recordings.zip", "Rakaman terpilih dimuat turun."));
+    $("#recordings-join").addEventListener("click", () =>
+      downloadRecordingBatch("/api/recordings/join", "tetra-pi-joined.mp3", "Audio gabungan dimuat turun (rakaman lama dahulu)."));
+    $("#recordings-delete").addEventListener("click", deleteSelectedRecordings);
     $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
 
     $("#import-ttt-button").addEventListener("click", () => {
