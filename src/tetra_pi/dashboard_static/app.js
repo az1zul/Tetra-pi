@@ -1189,6 +1189,7 @@
   }
 
   function formatAudioTime(value) {
+    if (value === null || value === undefined || value === "") return "—";
     const seconds = Number(value);
     if (!Number.isFinite(seconds) || seconds < 0) return "—";
     const whole = Math.floor(seconds);
