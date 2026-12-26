@@ -19,20 +19,26 @@ from typing import Any
 
 _LINE_PREFIX = re.compile(r"^(?P<date>\d{8}) (?P<time>\d{2}:\d{2}:\d{2}) (?P<body>.*)$")
 _FIELD = re.compile(r"(?:^|\s)([A-Z][A-Z0-9_]*):\s*([^\s]+)")
+_FUNC = re.compile(r"(?:^|\s)FUNC:\s*(.+?)(?=\s+[A-Z][A-Z0-9_]*:|$)")
 _CALL_STATES = {
     "DSETUPDEC": "setup",
     "D-SETUP": "setup",
     "DCONNECTDEC": "connected",
     "D-CONNECT": "connected",
     "DTXGRANTDEC": "active",
+    "D-TX GRANTED": "active",
+    "D-TX CEASED": "active",
     "D-RELEASE": "released",
 }
+_GRANT_FUNCTIONS = {"D-TX GRANTED", "D-TX CEASED"}
 _DESCRIPTIONS = {
     "DSETUPDEC": "Decoded call setup signalling",
     "D-SETUP": "TETRA call setup",
     "DCONNECTDEC": "Decoded call connection signalling",
     "D-CONNECT": "TETRA call connected",
     "DTXGRANTDEC": "Transmit grant signalling",
+    "D-TX GRANTED": "TETRA transmit granted",
+    "D-TX CEASED": "TETRA transmit ceased",
     "D-RELEASE": "TETRA call released",
     "SDSDEC": "Short Data Service signalling",
     "NETINFO": "Network information",
@@ -90,9 +96,11 @@ def parse_telive_log_line(line: str) -> TeliveEvent | None:
         return None
     body = match.group("body")
     fields = {key: value for key, value in _FIELD.findall(body)}
-    function = fields.get("FUNC", "")
+    func_match = _FUNC.search(body)
+    function = func_match.group(1).strip() if func_match else fields.get("FUNC", "")
     if not function:
         return None
+    fields["FUNC"] = function
     try:
         received = datetime.strptime(
             match.group("date") + " " + match.group("time"),
@@ -250,6 +258,41 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     if state is None:
         return
 
+    # D-SETUP/D-CONNECT are carried on the control channel (TN:1); the
+    # allocated traffic timeslot is reported on D-TX GRANTED/CEASED and
+    # D-RELEASE. Attach those events to the newest matching active call so
+    # the TS1-TS4 cards show the real slot instead of collapsing onto TS1.
+    if event.function in _GRANT_FUNCTIONS:
+        timeslot = _normalise_numeric_id(event.fields.get("TN"))
+        grant_ssi = _normalise_numeric_id(
+            event.fields.get("SSI") or event.fields.get("SSI2")
+        )
+        receiver_id = _normalise_numeric_id(event.fields.get("RX"))
+        if (
+            timeslot in {"1", "2", "3", "4"}
+            and grant_ssi
+            and receiver_id
+        ):
+            connection.execute(
+                """
+                UPDATE calls SET timeslot=?
+                WHERE id = (
+                    SELECT id FROM calls
+                    WHERE receiver_id=? AND state IN ('setup', 'connected', 'active')
+                      AND (gssi=? OR raw_ssi_1=? OR raw_ssi_2=?)
+                      AND julianday(started_at) <= julianday(?)
+                    ORDER BY started_at DESC, id DESC
+                    LIMIT 1
+                )
+                """,
+                (
+                    int(timeslot), receiver_id,
+                    grant_ssi, grant_ssi, grant_ssi,
+                    event.received_at,
+                ),
+            )
+        return
+
     active = None
     if call_id is not None:
         active = connection.execute(
@@ -299,12 +342,20 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 if matches:
                     active = matches[0]
         if active is not None:
+            release_timeslot = _normalise_numeric_id(event.fields.get("TN"))
+            if release_timeslot not in {"1", "2", "3", "4"}:
+                release_timeslot = None
             connection.execute(
                 """
-                UPDATE calls SET state='released', ended_at=?, encrypted=?
+                UPDATE calls SET state='released', ended_at=?, encrypted=?,
+                    timeslot=COALESCE(?, timeslot)
                 WHERE id=?
                 """,
-                (event.received_at, int(event.encrypted), active["id"]),
+                (
+                    event.received_at, int(event.encrypted),
+                    int(release_timeslot) if release_timeslot else None,
+                    active["id"],
+                ),
             )
         return
 
@@ -370,7 +421,7 @@ def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
                 receiver_id=COALESCE(?, receiver_id),
                 usage_id=COALESCE(?, usage_id),
                 address_type=COALESCE(?, address_type),
-                timeslot=COALESCE(?, timeslot),
+                timeslot=COALESCE(timeslot, ?),
                 raw_ssi_1=COALESCE(?, raw_ssi_1),
                 raw_ssi_2=COALESCE(?, raw_ssi_2),
                 gssi=COALESCE(?, gssi),

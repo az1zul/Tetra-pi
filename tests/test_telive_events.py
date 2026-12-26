@@ -275,8 +275,36 @@ class TeliveLogCollectorTests(unittest.TestCase):
                 ).fetchone()
 
             self.assertEqual(call[0], "released")
-            self.assertEqual(call[1], 1)
+            self.assertEqual(call[1], 3)
             self.assertEqual(call[2], "2026-12-23T21:24:48")
+
+    def test_tx_grant_tn_assigns_traffic_timeslots_per_active_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "dashboard.sqlite3"
+            log_file = root / "telive.log"
+            initialize_database(database)
+            log_file.write_text(
+                "20261226 07:57:26 FUNC:D-CONNECT SSI:01313017 IDX:011 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261226 07:57:26 FUNC:D-SETUP SSI:00090631 IDX:011 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261226 07:57:30 FUNC:D-CONNECT SSI:01311316 IDX:015 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261226 07:57:30 FUNC:D-SETUP SSI:00090611 IDX:015 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261226 07:57:38 FUNC:D-TX GRANTED SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:2 RX:1\n"
+                "20261226 07:57:40 FUNC:D-TX GRANTED SSI:01311316 IDX:000 IDT:1 ENCR:0 TN:3 RX:1\n"
+                "20261226 07:57:42 FUNC:D-SETUP SSI:00090631 IDX:011 IDT:6 ENCR:0 TN:1 RX:1\n"
+                "20261226 07:57:46 FUNC:D-RELEASE SSI:00090631 IDX:000 IDT:1 ENCR:0 TN:2 RX:1\n",
+                encoding="utf-8",
+            )
+            TeliveLogCollector(database, log_file).poll_once()
+            with sqlite3.connect(database) as connection:
+                rows = connection.execute(
+                    "SELECT usage_id, state, timeslot FROM calls ORDER BY usage_id"
+                ).fetchall()
+                grant_type = connection.execute(
+                    "SELECT frame_type FROM decoded_frames WHERE frame_type='D-TX GRANTED' LIMIT 1"
+                ).fetchone()
+            self.assertEqual(rows, [("11", "released", 2), ("15", "connected", 3)])
+            self.assertIsNotNone(grant_type)
 
     def test_repeated_unallocated_release_only_closes_latest_call_once(self):
         with tempfile.TemporaryDirectory() as tmp:
