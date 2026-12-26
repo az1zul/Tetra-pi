@@ -216,6 +216,13 @@ class RawRecordingService:
             if not output.is_file() or output.stat().st_size < 128:
                 raise RuntimeError("Output MP3 kosong atau tidak sah.")
         finally:
+            for process in processes:
+                if process.poll() is None:
+                    process.kill()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        pass
 
     def _normalize_mp3(self, source: Path, output: Path) -> None:
         """Normalize an existing MP3 when its lossless raw source is unavailable."""
