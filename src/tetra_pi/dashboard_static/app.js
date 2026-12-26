@@ -1175,16 +1175,94 @@
     $("#rec-count").textContent = groups.filter(group => group.rec).length;
   }
 
+  function recordingFileLabel(fileName) {
+    const raw = String(fileName || "");
+    const legacy = raw.match(/^(\d+)_gssi-(\d+)_cid-(\d+)_usage-(\d+)\.mp3$/i);
+    if (!legacy) return { label: raw || "—", title: raw };
+    return {
+      label: "GSSI " + legacy[2] + " · CID " + legacy[3] + " · Usage " + legacy[4] + ".mp3",
+      title: raw
+    };
+  }
+
+  function formatAudioTime(value) {
+    const seconds = Number(value);
+    if (!Number.isFinite(seconds) || seconds < 0) return "—";
+    const whole = Math.floor(seconds);
+    const hours = Math.floor(whole / 3600);
+    const minutes = Math.floor((whole % 3600) / 60);
+    const remainder = String(whole % 60).padStart(2, "0");
+    return hours
+      ? hours + ":" + String(minutes).padStart(2, "0") + ":" + remainder
+      : minutes + ":" + remainder;
+  }
+
+  function updateRecordingPlayer(audio) {
+    const row = audio.closest("tr");
+    if (!row) return;
+    const button = row.querySelector("[data-recording-play]");
+    const seek = row.querySelector("[data-recording-seek]");
+    const time = row.querySelector("[data-recording-time]");
+    const playing = !audio.paused && !audio.ended;
+    if (button) {
+      button.classList.toggle("is-playing", playing);
+      button.setAttribute("aria-label", playing ? "Pause recording" : "Play recording");
+      button.title = playing ? "Pause recording" : "Play recording";
+      const icon = button.querySelector("span");
+      if (icon) icon.textContent = playing ? "Ⅱ" : "▶";
+    }
+    if (time) time.textContent = formatAudioTime(audio.currentTime || 0) + " / " + formatAudioTime(audio.duration);
+    if (seek) {
+      const ready = Number.isFinite(audio.duration) && audio.duration > 0;
+      seek.disabled = !ready;
+      seek.value = ready ? String(Math.round((audio.currentTime / audio.duration) * 1000)) : "0";
+    }
+  }
+
+  function wireRecordingPlayers() {
+    const body = $("#recordings-body");
+    $(".recording-audio", body).forEach(audio => {
+      ["loadedmetadata", "durationchange", "timeupdate", "play", "pause", "ended"].forEach(name =>
+        audio.addEventListener(name, () => updateRecordingPlayer(audio))
+      );
+      audio.addEventListener("play", () => {
+        $(".recording-audio", body).forEach(other => {
+          if (other !== audio) other.pause();
+        });
+      });
+      updateRecordingPlayer(audio);
+    });
+  }
+
   async function loadRecordings() {
     state.recordings = await api("/api/recordings?limit=500");
-    $("#recordings-body").innerHTML = state.recordings.map(recording =>
-      '<tr><td>' + escapeHtml(recording.started_at || "—") + '</td><td class="id-cell">' +
-      escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || "—") +
-      '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
-      escapeHtml(recording.duration_seconds ?? "—") + '</td><td>' + escapeHtml(recording.file_name || "—") +
-      '</td><td><audio controls preload="none" src="/api/recordings/' + encodeURIComponent(recording.id) +
-      '/audio"></audio></td></tr>'
-    ).join("");
+    let lastDateKey = "";
+    $("#recordings-body").innerHTML = state.recordings.map(recording => {
+      const stamp = frameTimeParts(recording.started_at);
+      const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
+        ? '<tr class="date-divider"><td colspan="7">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+        : "";
+      if (stamp.dateKey) lastDateKey = stamp.dateKey;
+      const file = recordingFileLabel(recording.file_name);
+      return dateDivider +
+        '<tr><td><time class="frame-time" datetime="' + escapeHtml(recording.started_at || "") +
+        '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
+        escapeHtml(stamp.time) + '</time></td><td class="id-cell">' +
+        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.call_id || "—") +
+        '</td><td>' + escapeHtml(recording.from_issi || "—") + '</td><td>' +
+        escapeHtml(recording.duration_seconds ?? "—") + '</td><td><span class="recording-file-name" title="' +
+        escapeHtml(file.title) + '">' + escapeHtml(file.label) + '</span></td><td>' +
+        '<div class="recording-player"><button type="button" class="recording-play-button" data-recording-play ' +
+        'aria-label="Play recording" title="Play recording"><span aria-hidden="true">▶</span></button>' +
+        '<div class="recording-player-track"><input class="recording-seek" data-recording-seek type="range" ' +
+        'min="0" max="1000" step="1" value="0" disabled aria-label="Seek in recording">' +
+        '<small class="recording-player-time" data-recording-time>0:00 / ' +
+        escapeHtml(formatAudioTime(recording.duration_seconds)) + '</small></div>' +
+        '<audio class="recording-audio" preload="none" data-duration="' +
+        escapeHtml(recording.duration_seconds ?? "") + '" src="/api/recordings/' +
+        encodeURIComponent(recording.id) + '/audio"></audio></div></td></tr>';
+    }).join("");
+    wireRecordingPlayers();
     $("#recordings-empty").classList.toggle("hidden", state.recordings.length > 0);
   }
 
@@ -1433,6 +1511,29 @@
     $("#retention-days").addEventListener("change", () => loadRetentionPreview().catch(error => showToast(error.message, true)));
     $("#purge-logs").addEventListener("click", purgeArchivedLogs);
     $("#refresh-stats").addEventListener("click", () => loadStatistics().catch(error => showToast(error.message, true)));
+    $("#recordings-body").addEventListener("click", event => {
+      const button = event.target.closest("[data-recording-play]");
+      if (!button) return;
+      const audio = button.closest("tr")?.querySelector(".recording-audio");
+      if (!audio) return;
+      if (audio.paused) {
+        if (audio.ended) audio.currentTime = 0;
+        const playback = audio.play();
+        if (playback && typeof playback.catch === "function") {
+          playback.catch(error => showToast(error.message || "Audio tidak dapat dimainkan.", true));
+        }
+      } else {
+        audio.pause();
+      }
+    });
+    $("#recordings-body").addEventListener("input", event => {
+      const seek = event.target.closest("[data-recording-seek]");
+      if (!seek) return;
+      const audio = seek.closest("tr")?.querySelector(".recording-audio");
+      if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      audio.currentTime = (Number(seek.value) / 1000) * audio.duration;
+      updateRecordingPlayer(audio);
+    });
     $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
 
     $("#import-ttt-button").addEventListener("click", () => {
