@@ -1178,7 +1178,10 @@
   function recordingFileLabel(fileName) {
     const raw = String(fileName || "");
     const current = raw.match(/^\d{14}-(\d+)-(\d+)-(\d+)_(\d+)\.mp3$/i);
-    if (current) return { label: raw || "—", title: raw, radioId: current[1] };
+    if (current) return {
+      label: raw || "—", title: raw, radioId: current[1], gssi: current[2],
+      mcc: current[3], mnc: current[4]
+    };
     const legacy = raw.match(/^(\d+)_gssi-(\d+)_cid-(\d+)_usage-(\d+)\.mp3$/i);
     if (!legacy) return { label: raw || "—", title: raw, radioId: "" };
     return {
@@ -1186,6 +1189,12 @@
       title: raw,
       radioId: ""
     };
+  }
+
+  function recordingIdentityCell(id, alias) {
+    const text = String(id || "—");
+    return '<td class="recording-identity"><span class="id-cell">' + escapeHtml(text) + '</span>' +
+      (alias ? '<small class="recording-alias">' + escapeHtml(alias) + '</small>' : "") + '</td>';
   }
 
   function formatAudioTime(value) {
@@ -1265,18 +1274,32 @@
     $("#recordings-body").innerHTML = state.recordings.map(recording => {
       const stamp = frameTimeParts(recording.started_at);
       const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
-        ? '<tr class="date-divider"><td colspan="7">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+        ? '<tr class="date-divider"><td colspan="6">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
         : "";
       if (stamp.dateKey) lastDateKey = stamp.dateKey;
       const file = recordingFileLabel(recording.file_name);
+      const gssi = String(recording.gssi || file.gssi || "");
+      const issi = String(recording.from_issi || file.radioId || "");
+      const user = state.users.find(item =>
+        String(item.issi) === issi &&
+        (!item.gssi || String(item.gssi) === gssi) &&
+        (!file.mcc || String(item.mcc) === file.mcc) &&
+        (!file.mnc || String(item.mnc) === file.mnc)
+      );
+      const group = state.groups.find(item =>
+        String(item.gssi) === gssi &&
+        (!file.mcc || String(item.mcc) === file.mcc) &&
+        (!file.mnc || String(item.mnc) === file.mnc)
+      );
       return dateDivider +
         '<tr><td><time class="frame-time" datetime="' + escapeHtml(recording.started_at || "") +
         '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
-        escapeHtml(stamp.time) + '</time></td><td class="id-cell">' +
-        escapeHtml(recording.gssi || "—") + '</td><td>' + escapeHtml(recording.source_call_id || recording.call_id || "—") +
-        '</td><td>' + escapeHtml(recording.from_issi || file.radioId || "—") + '</td><td data-recording-duration>' +
-        escapeHtml(formatAudioTime(recording.duration_seconds)) + '</td><td><span class="recording-file-name" title="' +
-        escapeHtml(file.title) + '">' + escapeHtml(file.label) + '</span></td><td>' +
+        escapeHtml(stamp.time) + '</time></td>' +
+        recordingIdentityCell(issi, user?.label) +
+        recordingIdentityCell(gssi, group?.label) +
+        '<td data-recording-duration>' + escapeHtml(formatAudioTime(recording.duration_seconds)) +
+        '</td><td><span class="recording-file-name" title="' + escapeHtml(file.title) + '">' +
+        escapeHtml(file.label) + '</span></td><td>' +
         '<div class="recording-player"><button type="button" class="recording-play-button" data-recording-play ' +
         'aria-label="Play recording" title="Play recording"><span aria-hidden="true">▶</span></button>' +
         '<div class="recording-player-track"><input class="recording-seek" data-recording-seek type="range" ' +
