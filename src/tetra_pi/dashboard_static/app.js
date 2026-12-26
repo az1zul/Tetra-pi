@@ -529,7 +529,9 @@
     event.preventDefault();
     if (!state.admin || !state.slotAliasEditor) return;
     const editor = state.slotAliasEditor;
-    const label = event.currentTarget.elements.label.value.trim();
+    const form = event.target.closest("form");
+    if (!form) return;
+    const label = form.elements.label.value.trim();
     try {
       const groups = await api("/api/groups");
       const group = groups.find(item => item.gssi === editor.gssi &&
@@ -867,7 +869,8 @@
   async function saveUser(event) {
     event.preventDefault();
     if (!state.admin) return;
-    const form = event.currentTarget;
+    const form = event.target.closest("form");
+    if (!form) return;
     const formMessage = form.querySelector("[data-user-form-message]") || $("#user-form-message");
     const payload = {
       issi: form.elements.issi.value.trim(), gssi: form.elements.gssi.value.trim(),
