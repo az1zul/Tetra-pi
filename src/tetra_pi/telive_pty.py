@@ -17,6 +17,8 @@ import termios
 import time
 import tomllib
 from logging.handlers import RotatingFileHandler
+
+from .raw_recording import RawRecordingService
 from pathlib import Path
 
 LOG = logging.getLogger("tetra_pi.telive")
@@ -30,6 +32,18 @@ def _load_settings(config_path: str) -> dict:
     settings = raw.get("telive", {})
     if not isinstance(settings, dict):
         raise ValueError("Bahagian [telive] mesti table TOML.")
+    audio = raw.get("audio", {})
+    if not isinstance(audio, dict):
+        raise ValueError("Bahagian [audio] mesti table TOML.")
+    audio_mode = audio.get("mode", "single")
+    audio_channels = audio.get("channels", 2 if audio_mode == "stereo2" else 1)
+    if audio_mode not in {"single", "stereo2"}:
+        raise ValueError("audio.mode mesti 'single' atau 'stereo2'.")
+    expected_channels = 1 if audio_mode == "single" else 2
+    if isinstance(audio_channels, bool) or audio_channels != expected_channels:
+        raise ValueError(
+            f"audio.channels mesti {expected_channels} apabila audio.mode = '{audio_mode}'."
+        )
 
     def get_string(key: str, default: str) -> str:
         value = settings.get(key, default)
@@ -41,6 +55,9 @@ def _load_settings(config_path: str) -> dict:
     rows = settings.get("terminal_rows", 60)
     columns = settings.get("terminal_columns", 203)
     timeout = settings.get("startup_timeout_seconds", 20)
+    log_signalling = settings.get("log_signalling", True)
+    if not isinstance(log_signalling, bool):
+        raise ValueError("telive.log_signalling mesti true atau false.")
     for key, value, low, high in (
         ("port", port, 1, 65535),
         ("terminal_rows", rows, 20, 200),
@@ -61,6 +78,8 @@ def _load_settings(config_path: str) -> dict:
         "rows": rows,
         "columns": columns,
         "startup_timeout": float(timeout),
+        "audio_mode": audio_mode,
+        "log_signalling": log_signalling,
     }
 
 
@@ -109,13 +128,29 @@ def run(config_path: str) -> int:
     )
 
     env = os.environ.copy()
+    data_dir = Path(os.environ.get("TETRA_PI_DATA_DIR", "/var/lib/tetra-pi"))
+    database = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(data_dir / "dashboard.sqlite3")))
+    recorder: RawRecordingService | None = None
+    try:
+        recorder = RawRecordingService(database, data_dir)
+        recorder.start()
+    except Exception:
+        LOG.exception("REC GSSI recorder gagal dimulakan; Telive diteruskan tanpa rakaman kumpulan.")
+        recorder = None
+
     env.update({
         "TERM": "xterm",
+        "TETRA_REC_GSSI_FILE": str(data_dir / "TETRA_rec_gssi.txt"),
+        "TETRA_REC_DIR": str(data_dir / "raw-recordings"),
         "TETRA_PORT": str(settings["port"]),
         "TETRA_OUTDIR": str(settings["out_dir"]),
         "TETRA_LOGFILE": str(settings["log_file"]),
         "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/tetra/bin",
     })
+    if settings["audio_mode"] == "stereo2":
+        env["TETRA_AUDIO_MODE"] = "stereo2"
+    else:
+        env.pop("TETRA_AUDIO_MODE", None)
     # Do not provide keys, key recovery, or decryption configuration.
 
     child_pid, master_fd = pty.fork()
@@ -148,6 +183,12 @@ def run(config_path: str) -> int:
             time.sleep(0.1)
         if ready:
             LOG.info("Telive sedia; UDP port %s telah dibuka.", settings["port"])
+            if settings["log_signalling"]:
+                try:
+                    os.write(master_fd, b"l")
+                    LOG.info("Telive signalling logging diaktifkan melalui kekunci 'l'.")
+                except OSError as exc:
+                    LOG.warning("Tidak dapat mengaktifkan Telive signalling logging: %s", exc)
         else:
             LOG.error("Telive tidak membuka UDP port %s dalam masa ditetapkan.", settings["port"])
             _handle_signal(signal.SIGTERM, None)
@@ -192,6 +233,8 @@ def run(config_path: str) -> int:
             return os.waitstatus_to_exitcode(status)
         return 0 if ready else 1
     finally:
+        if recorder:
+            recorder.stop()
         if child_pid:
             try:
                 os.killpg(child_pid, signal.SIGKILL)

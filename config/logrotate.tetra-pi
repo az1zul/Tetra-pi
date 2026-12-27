@@ -1,0 +1,12 @@
+/var/lib/tetra-pi/telive.log
+/var/lib/tetra-pi/dashboard.log {
+    daily
+    rotate 7
+    maxsize 20M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    su tetra-pi tetra-pi
+}

@@ -67,11 +67,18 @@ fi
 
 install -d -o tetra-pi -g tetra-pi -m 0750 /var/lib/tetra-pi
 install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi.service" /etc/systemd/system/tetra-pi.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-events.service" /etc/systemd/system/tetra-pi-events.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-dashboard.service" /etc/systemd/system/tetra-pi-dashboard.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-log-cleanup.service" /etc/systemd/system/tetra-pi-log-cleanup.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-log-cleanup.timer" /etc/systemd/system/tetra-pi-log-cleanup.timer
+install -o root -g root -m 0644 "$ROOT_DIR/config/logrotate.tetra-pi" /etc/logrotate.d/tetra-pi
 systemctl daemon-reload
+systemctl enable --now tetra-pi-log-cleanup.timer
 
-echo "Tetra-pi dipasang. Service belum di-enable atau dimulakan."
+echo "Tetra-pi dipasang. Dashboard kekal dinyahaktifkan."
 echo "1. Edit /etc/tetra-pi/config.toml"
 echo "2. Semak: sudo tetra-pi validate dan sudo tetra-pi doctor"
 echo "3. Untuk Icecast, edit /etc/tetra-pi/icecast.env dan config.toml."
 echo "4. Beri akses USB RTL-SDR kepada tetra-pi melalui udev rule khusus peranti."
-echo "5. Selepas konfigurasi sah: sudo systemctl enable --now tetra-pi.service"
+echo "5. Selepas konfigurasi sah: sudo systemctl enable --now tetra-pi.service tetra-pi-events.service"
+echo "6. Dashboard pilihan: sudo systemctl enable --now tetra-pi-dashboard.service"

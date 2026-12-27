@@ -28,8 +28,10 @@ _STOP = object()
 @dataclass(frozen=True)
 class AudioSettings:
     enabled: bool = True
+    mode: str = "single"
     sample_rate: int = 8000
     channels: int = 1
+    stream_idle_timeout_seconds: float = 8.0
     local_enabled: bool = True
     aplay_path: str = "aplay"
     alsa_device: str = "default"
@@ -94,12 +96,22 @@ def load_bridge_settings(config_path: str | Path) -> BridgeSettings:
     if not isinstance(audio_raw, dict) or not isinstance(ice_raw, dict):
         raise ConfigError("[audio] dan [icecast] mesti table TOML.")
 
-    # The bundled ETSI/Telive playback scripts convert ACELP to 8 kHz mono
-    # signed 16-bit PCM. No resampler is included, so reject other formats.
+    # Each ACELP decoder remains 8 kHz mono S16_LE. In stereo2 mode two
+    # independent mono decoder outputs are routed to Left and Right.
+    mode = _str(audio_raw, "mode", "single", "audio")
+    if mode not in {"single", "stereo2"}:
+        raise ConfigError("'audio.mode' mesti 'single' atau 'stereo2'.")
+    output_channels = 1 if mode == "single" else 2
+    channels = _int(audio_raw, "channels", output_channels, output_channels, output_channels, "audio")
+    idle_timeout = audio_raw.get("stream_idle_timeout_seconds", 8.0)
+    if isinstance(idle_timeout, bool) or not isinstance(idle_timeout, (int, float)) or not 2 <= float(idle_timeout) <= 60:
+        raise ConfigError("'audio.stream_idle_timeout_seconds' mesti antara 2 hingga 60.")
     audio = AudioSettings(
         enabled=_bool(audio_raw, "enabled", True, "audio"),
+        mode=mode,
         sample_rate=_int(audio_raw, "sample_rate", 8000, 8000, 8000, "audio"),
-        channels=_int(audio_raw, "channels", 1, 1, 1, "audio"),
+        channels=channels,
+        stream_idle_timeout_seconds=float(idle_timeout),
         local_enabled=_bool(audio_raw, "local_enabled", True, "audio"),
         aplay_path=_str(audio_raw, "aplay_path", "aplay", "audio"),
         alsa_device=_str(audio_raw, "alsa_device", "default", "audio"),
@@ -258,13 +270,14 @@ class LibShoutClient:
     USAGE_AUDIO = 1
     PROTOCOL_HTTP = 0
 
-    def __init__(self, settings: IcecastSettings, password: str):
+    def __init__(self, settings: IcecastSettings, password: str, channels: int = 1):
         library_path = settings.libshout_path or ctypes.util.find_library("shout")
         if not library_path:
             raise RuntimeError("libshout tidak dijumpai; pasang libshout3 dan libshout3-dev.")
         self.lib = ctypes.CDLL(library_path)
         self.settings = settings
         self.password = password
+        self.channels = channels
         self.handle: int | None = None
         self._declare_api()
         self.lib.shout_init()
@@ -349,7 +362,7 @@ class LibShoutClient:
                 for key, value in (
                     (b"bitrate", str(self.settings.bitrate_kbps).encode()),
                     (b"samplerate", b"8000"),
-                    (b"channels", b"1"),
+                    (b"channels", str(self.channels).encode()),
                 ):
                     self._check(self.lib.shout_set_audio_info(handle, key, value), "set_audio_info")
             self._check(self.lib.shout_open(handle), "open")
@@ -424,8 +437,17 @@ class IcecastSink:
 
     def _feed_encoder(self) -> None:
         assert self.process and self.process.stdin
+        # Keep the Icecast source alive even before the first decoded call.
+        # At 8 kHz this is 160 samples (20 ms) per channel; S16_LE uses
+        # two bytes per sample. Silence is injected only into the Icecast
+        # encoder queue and never reaches the local ALSA output.
+        frame_samples = max(1, self.audio.sample_rate // 50)
+        silence_frame = bytes(frame_samples * self.audio.channels * 2)
         while True:
-            item = self.fanout.queue.get()
+            try:
+                item = self.fanout.queue.get(timeout=0.02)
+            except queue.Empty:
+                item = silence_frame
             if item is _STOP:
                 break
             try:
@@ -440,7 +462,9 @@ class IcecastSink:
 
     def _try_connect(self) -> bool:
         try:
-            self.sender = LibShoutClient(self.settings, self.password)
+            self.sender = LibShoutClient(
+                self.settings, self.password, channels=self.audio.channels,
+            )
             self.sender.connect()
             return True
         except Exception as exc:
@@ -543,7 +567,12 @@ def _configure_logging(settings: AudioSettings) -> None:
     )
 
 
-def run_bridge(config_path: str | Path, input_stream: BinaryIO | None = None) -> int:
+def run_bridge(
+    config_path: str | Path,
+    input_stream: BinaryIO | None = None,
+    *,
+    multi: bool = False,
+) -> int:
     try:
         settings = load_bridge_settings(config_path)
     except ConfigError as exc:
@@ -551,6 +580,18 @@ def run_bridge(config_path: str | Path, input_stream: BinaryIO | None = None) ->
         return 2
     if not settings.audio.enabled:
         print("tetra-pi audio: bridge audio dinyahaktifkan dalam konfigurasi.", file=sys.stderr)
+        return 2
+
+    if multi:
+        if settings.audio.mode != "stereo2":
+            print("tetra-pi audio: Telive --multi memerlukan [audio] mode = \"stereo2\".", file=sys.stderr)
+            return 2
+        _configure_logging(settings.audio)
+        from .multi_audio import run_multi_bridge
+        return run_multi_bridge(settings, input_stream or sys.stdin.buffer)
+
+    if settings.audio.mode != "single":
+        print("tetra-pi audio: mode stereo2 mesti dimulakan oleh Telive dengan tplay --multi.", file=sys.stderr)
         return 2
 
     _configure_logging(settings.audio)
@@ -635,8 +676,12 @@ def main(argv: list[str] | None = None) -> int:
         prog="tplay", description="Telive ACELP to ALSA/Icecast audio bridge",
     )
     parser.add_argument("--config", default="/etc/tetra-pi/config.toml")
+    parser.add_argument(
+        "--multi", action="store_true",
+        help="terima rekod TRA berbingkai dan mainkan maksimum dua usage secara stereo",
+    )
     args = parser.parse_args(argv)
-    return run_bridge(args.config)
+    return run_bridge(args.config, multi=args.multi)
 
 
 if __name__ == "__main__":

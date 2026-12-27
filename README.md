@@ -31,13 +31,15 @@ sudo tetra-pi doctor
 
 The example configuration keeps Telive and receiver pipelines disabled. Replace `<SET_AUTHORIZED_FREQUENCY_HZ>` with a frequency you are legally authorized to monitor, confirm the upstream binaries are installed, then enable both pipelines. The receiver pipeline must remain below Telive in the configuration file.
 
-Enable the service only after validation:
+Enable the receiver and its independent call collector after validation:
 
 ```sh
-sudo systemctl enable --now tetra-pi.service
+sudo systemctl enable --now tetra-pi.service tetra-pi-events.service
 sudo tetra-pi status
 sudo tetra-pi logs
 ```
+
+The call collector stores call lifecycle rows and a single network-context row. It does not store raw decoded frames. The web dashboard is optional and remains disabled after installation; install its dependencies with `pip install '.[dashboard]'` in the dashboard virtual environment before enabling it. Receiver console output is discarded by default, and a three-hour cleanup timer removes any closed legacy receiver log.
 
 ## CLI
 

@@ -1,0 +1,27 @@
+[Unit]
+Description=Tetra-pi call event collector
+After=tetra-pi.service
+
+[Service]
+Type=simple
+User=tetra-pi
+Group=tetra-pi
+WorkingDirectory=/var/lib/tetra-pi
+Environment=PYTHONPATH=/opt/tetra-pi/src
+Environment=TETRA_PI_EVENT_POLL_SECONDS=1
+ExecStart=/usr/bin/python3 -m tetra_pi.event_collector
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tetra-pi
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

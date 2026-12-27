@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b12">
+  <title>Tetra-pi Monitor</title>
+  <link rel="stylesheet" href="/assets/app.css?v=recording-ui-11">
+</head>
+<body>
+  <div id="login-screen" class="login-screen hidden">
+    <form id="login-form" class="login-card">
+      <div class="brand-mark">TP</div>
+      <p class="eyebrow">TETRA RECEIVER MANAGEMENT</p>
+      <h1>Tetra-pi</h1>
+      <p class="muted">Sign in to open the monitoring dashboard.</p>
+      <label for="login-password">Dashboard password</label>
+      <input id="login-password" type="password" autocomplete="current-password" required>
+      <button class="primary wide" type="submit">Sign in</button>
+      <p id="login-error" class="error-text" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark small">TP</div>
+        <div>
+          <div class="brand-title">Tetra-pi <span class="brand-sub">MONITOR</span></div>
+          <div class="brand-caption">TETRA receiver · decoder · audio</div>
+        </div>
+      </div>
+      <div class="header-right">
+        <span id="access-mode" class="access-pill">Checking access…</span>
+        <span id="connection-state" class="connection"><i></i> Connecting</span>
+        <button id="logout-button" class="quiet-button">Sign out</button>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">LIVE SYSTEM</p>
+          <h1>Monitoring dashboard</h1>
+          <p class="muted">Receiver activity, calls, identities and audio archive.</p>
+        </div>
+        <div class="heading-meta">
+          <span id="system-time">--:--:--</span>
+          <span id="system-date">--</span>
+        </div>
+      </section>
+
+      <nav class="tabbar" aria-label="Dashboard tabs" id="tabbar">
+        <button class="tab active" data-tab="overview">◈ <span>Overview</span></button>
+        <button class="tab" data-tab="waterfall">▥ <span>Waterfall</span></button>
+        <button class="tab" data-tab="frames">♟ <span>Decoded Frames</span></button>
+        <button class="tab" data-tab="calls">☎ <span>Calls</span></button>
+        <button class="tab" data-tab="groups">▦ <span>Groups</span></button>
+        <button class="tab" data-tab="users">♙ <span>Users</span></button>
+        <button class="tab" data-tab="logs">▤ <span>Log</span></button>
+        <button class="tab" data-tab="statistics">▥ <span>Statistics</span></button>
+        <button class="tab" data-tab="recordings">♫ <span>Recordings</span></button>
+      </nav>
+
+      <section id="tab-overview" class="tab-panel active">
+        <div class="status-grid">
+          <article class="status-card">
+            <div class="card-label">TETRA LOCK</div>
+            <div class="status-value"><span class="status-dot grey"></span><span id="lock-status">NO DATA</span></div>
+            <div class="card-note" id="lock-note">Awaiting synchronization feed</div>
+          </article>
+          <article class="status-card">
+            <div class="card-label">RECEIVER PIPELINE</div>
+            <div class="status-value"><span class="status-dot grey"></span><span id="receiver-status">UNKNOWN</span></div>
+            <div class="card-note">tetra-rtlsdr → tetra-rx</div>
+          </article>
+          <article class="status-card">
+            <div class="card-label">LAST SIGNALLING</div>
+            <div class="status-value number" id="last-signalling-time" title="Waiting for decoded signalling">--:--:--</div>
+            <div class="card-note" id="last-signalling-note">Menunggu decoded signalling</div>
+          </article>
+          <article class="status-card">
+            <div class="card-label">ICECAST</div>
+            <div class="status-value"><span class="status-dot grey"></span><span id="icecast-status">UNKNOWN</span></div>
+            <div class="card-note">Mount /tetra</div>
+          </article>
+        </div>
+
+        <section class="panel timeslot-panel">
+          <div class="panel-heading">
+            <div>
+              <h2>TETRA Timeslots</h2>
+              <p class="muted small">Live Radio ID and Talkgroup activity · TS1–TS4</p>
+            </div>
+            <span id="timeslot-update-status" class="muted small">Waiting for slot metadata</span>
+          </div>
+          <div id="timeslot-grid" class="timeslot-grid">
+            <article class="timeslot-card idle">
+              <div class="timeslot-card-head"><strong>TS1</strong><span class="timeslot-status">IDLE</span></div>
+              <div class="timeslot-field"><span>RADIO ID / ISSI</span><strong>—</strong><small>Waiting for signalling</small></div>
+              <div class="timeslot-field"><span>TALK GROUP / TGID</span><strong>—</strong><small>—</small></div>
+              <div class="timeslot-card-foot"><span>ENCRYPTION —</span><span>NO CALL</span></div>
+            </article><article class="timeslot-card idle">
+              <div class="timeslot-card-head"><strong>TS2</strong><span class="timeslot-status">IDLE</span></div>
+              <div class="timeslot-field"><span>RADIO ID / ISSI</span><strong>—</strong><small>Waiting for signalling</small></div>
+              <div class="timeslot-field"><span>TALK GROUP / TGID</span><strong>—</strong><small>—</small></div>
+              <div class="timeslot-card-foot"><span>ENCRYPTION —</span><span>NO CALL</span></div>
+            </article><article class="timeslot-card idle">
+              <div class="timeslot-card-head"><strong>TS3</strong><span class="timeslot-status">IDLE</span></div>
+              <div class="timeslot-field"><span>RADIO ID / ISSI</span><strong>—</strong><small>Waiting for signalling</small></div>
+              <div class="timeslot-field"><span>TALK GROUP / TGID</span><strong>—</strong><small>—</small></div>
+              <div class="timeslot-card-foot"><span>ENCRYPTION —</span><span>NO CALL</span></div>
+            </article><article class="timeslot-card idle">
+              <div class="timeslot-card-head"><strong>TS4</strong><span class="timeslot-status">IDLE</span></div>
+              <div class="timeslot-field"><span>RADIO ID / ISSI</span><strong>—</strong><small>Waiting for signalling</small></div>
+              <div class="timeslot-field"><span>TALK GROUP / TGID</span><strong>—</strong><small>—</small></div>
+              <div class="timeslot-card-foot"><span>ENCRYPTION —</span><span>NO CALL</span></div>
+            </article>
+          </div>
+        </section>
+
+        <div class="overview-grid overview-service">
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Service health</h2><p class="muted small">Status komponen pemantauan</p></div><button id="refresh-overview" class="quiet-button">Refresh</button></div>
+            <div id="service-list" class="service-list"><div class="empty-state compact">Loading service state…</div></div>
+          </article>
+        </div>
+
+        <div class="overview-grid lower">
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Audio output</h2><p class="muted small">Local decoder and Icecast stream</p></div></div>
+            <div class="audio-state">
+              <div><span class="mini-label">LEFT / RIGHT</span><strong id="audio-mode">—</strong><small id="audio-note">Audio pipeline data belum disambungkan</small></div>
+              <div class="audio-wave">▂ ▅ ▃ ▇ ▄ ▆ ▂ ▅ ▃ ▇ ▄ ▆</div>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h2>Identity database</h2><p class="muted small">TTT compatible local records</p></div></div>
+            <div class="mini-stats">
+              <div><strong id="group-count">0</strong><span>Groups</span></div>
+              <div><strong id="user-count">0</strong><span>Users</span></div>
+              <div><strong id="rec-count">0</strong><span>REC enabled</span></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="tab-waterfall" class="tab-panel">
+        <div class="panel">
+          <div class="panel-heading">
+            <div>
+              <h2>RF Waterfall</h2>
+              <p class="muted small">Spectrum ringkas daripada IQ stream receiver TETRA yang sama</p>
+            </div>
+            <div class="waterfall-toolbar-status">
+              <span id="waterfall-state" class="waterfall-state">OFF</span>
+              <button id="waterfall-toggle" class="primary" type="button">Enable waterfall</button>
+            </div>
+          </div>
+
+          <div class="waterfall-placeholder waterfall-view">
+            <canvas id="waterfall-canvas" width="512" height="180" aria-label="Live TETRA RF spectrum waterfall"></canvas>
+            <div class="waterfall-overlay">
+              <span id="waterfall-rssi">RSSI -- dB</span>
+              <span id="waterfall-scale">FFT auto-scale</span>
+              <span id="waterfall-center">--.------ MHz</span>
+            </div>
+          </div>
+          <div class="waterfall-frequency-axis">
+            <span id="waterfall-frequency-low">— MHz</span>
+            <span id="waterfall-frequency-mid">— MHz</span>
+            <span id="waterfall-frequency-high">— MHz</span>
+          </div>
+
+          <div class="waterfall-controls">
+            <div class="waterfall-control">
+              <label for="waterfall-frequency">TETRA Frequency (MHz)</label>
+              <div class="waterfall-input-row">
+                <input id="waterfall-frequency" type="number" min="24" max="1766" step="0.000001" value="428.118750">
+                <button id="waterfall-apply-frequency" class="quiet-button" type="button">Apply</button>
+              </div>
+            </div>
+            <div class="waterfall-control">
+              <label for="waterfall-ppm">PPM correction</label>
+              <div class="waterfall-input-row">
+                <input id="waterfall-ppm" type="number" min="-200" max="200" step="1" value="32">
+                <button id="waterfall-apply-ppm" class="quiet-button" type="button">Apply</button>
+              </div>
+            </div>
+            <div class="waterfall-control waterfall-gain-control">
+              <div class="waterfall-label-row">
+                <label for="waterfall-gain">RF Gain</label>
+                <strong id="waterfall-gain-label">Auto</strong>
+              </div>
+              <input id="waterfall-gain" type="range" min="0" max="49.6" step="0.1" value="0">
+              <button id="waterfall-apply-gain" class="quiet-button" type="button">Apply gain</button>
+            </div>
+          </div>
+          <p id="waterfall-note" class="waterfall-note">
+            Waterfall dimatikan. Decoder dan audio terus berjalan. Frequency atau PPM baharu boleh menyebabkan TETRA kehilangan sync sementara.
+          </p>
+        </div>
+      </section>
+
+      <section id="tab-frames" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar">
+            <div><h2>Decoded Frames</h2><p class="muted small">Frame and signalling event history · <span id="frames-update-status">Auto-refresh every 3 seconds while this tab is open</span></p></div>
+            <div class="toolbar-controls">
+              <select id="frame-filter"><option value="">All types</option></select>
+              <label class="check-label"><input id="frame-encrypted" type="checkbox"> Encrypted only</label>
+              <label class="check-label"><input id="frame-autoscroll" type="checkbox" checked> Auto-scroll</label>
+              <button class="quiet-button" id="refresh-frames">Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Time</th><th># Frame</th><th>Type</th><th>Description</th><th>Message</th><th>Encrypted</th><th>Status</th><th>Data</th><th>Country</th></tr></thead>
+            <tbody id="frames-body"></tbody></table>
+          </div>
+          <div id="frames-empty" class="empty-state">Frame mentah tidak disimpan. Pangkalan data hanya menyimpan rekod panggilan.</div>
+        </div>
+      </section>
+
+      <section id="tab-calls" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar">
+            <div><h2>Calls</h2><p class="muted small">Decoded TETRA calls · <span id="calls-update-status">Waiting for Telive events</span></p></div>
+            <div class="toolbar-controls">
+              <select id="call-group-filter"><option value="">All groups</option></select>
+              <select id="call-type-filter"><option value="">All types</option><option value="signalling">Signalling</option><option value="group">Group</option><option value="private">Private</option></select>
+              <button class="quiet-button" id="refresh-calls">Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Time</th><th>MCarrier</th><th>Carrier</th><th>Slot</th><th>Call ID</th><th>Priority</th><th>Type</th><th>SSI 1</th><th>SSI 2</th><th>Usage</th><th>IDT</th><th>RX</th><th>State</th></tr></thead>
+            <tbody id="calls-body"></tbody></table>
+          </div>
+          <div id="calls-empty" class="empty-state">Memeriksa status Telive event collector…</div>
+        </div>
+      </section>
+
+      <section id="tab-groups" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar">
+            <div><h2>Groups</h2><p class="muted small">Talkgroup management · TTT GSSI format</p></div>
+            <div class="toolbar-controls">
+              <input id="group-search" class="search-input" placeholder="Filter GSSI / label">
+              <button class="quiet-button" id="import-ttt-button">Import TTT</button>
+              <select id="export-ttt-file" aria-label="Select TTT file to export">
+                <option value="TETRA_GSSI.txt">GSSI</option>
+                <option value="TETRA_SSI.txt">SSI</option>
+                <option value="TETRA_rec_gssi.txt">REC GSSI</option>
+                <option value="TETRA_mcc.txt">MCC</option>
+                <option value="TETRA_status_codes.txt">Status codes</option>
+                <option value="TETRA_sds_unknown_protocol.txt">SDS protocol</option>
+              </select>
+              <button class="quiet-button" id="export-ttt-button">Export selected</button>
+              <button class="quiet-button" id="export-ttt-all-button">Export All (ZIP)</button>
+              <button class="primary" id="add-group-button">+ Add group</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>GSSI</th><th>Last seen</th><th>REC</th><th>MCC</th><th>MNC</th><th>Priority</th><th>Name / Country</th><th>Lockout skip</th><th>Actions</th></tr></thead>
+            <tbody id="groups-body"></tbody></table>
+          </div>
+          <div id="groups-empty" class="empty-state">Belum ada group. Import TETRA_GSSI.txt atau tambah TG baharu.</div>
+        </div>
+        <div id="group-editor" class="panel editor hidden">
+          <div class="panel-heading"><div><h2 id="group-editor-title">Add group</h2><p class="muted small">Simpan dalam SQLite dan export dalam format TTT</p></div><button id="close-group-editor" class="quiet-button">Close</button></div>
+          <form id="group-form" class="form-grid">
+            <label>GSSI<input name="gssi" required inputmode="numeric"></label>
+            <label>MCC<input name="mcc" value="502" required inputmode="numeric"></label>
+            <label>MNC<input name="mnc" value="321" required inputmode="numeric"></label>
+            <label>Name / Label<input name="label" maxlength="30"></label>
+            <label>Priority<select name="priority"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
+            <label class="check-label form-check"><input name="lockout_skip" type="checkbox"> Lockout skip</label>
+            <div class="form-actions"><button type="submit" class="primary">Save group</button><span id="group-form-message" class="muted small"></span></div>
+          </form>
+        </div>
+        <div id="ttt-import-panel" class="panel editor hidden">
+          <div class="panel-heading"><div><h2>Import TTT files</h2><p class="muted small">Pilih satu fail atau beberapa fail serentak. Kandungan kekal pada Pi dan tidak dihantar ke GitHub.</p></div><button id="close-import-panel" class="quiet-button">Close</button></div>
+          <div class="import-grid">
+            <label>TETRA_GSSI.txt<input id="import-gssi" type="file" accept=".txt"></label>
+            <label>TETRA_SSI.txt<input id="import-ssi" type="file" accept=".txt"></label>
+            <label>TETRA_rec_gssi.txt<input id="import-rec" type="file" accept=".txt"></label>
+            <label>TETRA_mcc.txt<input id="import-mcc" type="file" accept=".txt"></label>
+            <label>TETRA_status_codes.txt<input id="import-status" type="file" accept=".txt"></label>
+            <label>TETRA_sds_unknown_protocol.txt<input id="import-sds" type="file" accept=".txt"></label>
+          </div>
+          <p class="muted small">GSSI/SSI digabung atau dikemas kini. REC, MCC, Status Codes dan SDS Protocol menggantikan senarai masing-masing apabila fail itu dipilih. Semua fail disahkan dahulu, kemudian perubahan disimpan dalam satu transaksi SQLite.</p>
+          <p class="muted small">TETRA_nowplaying.txt ialah status runtime read-only dan tidak diimport atau dieksport sebagai data konfigurasi.</p>
+          <div class="toolbar-controls">
+            <button id="preview-import" class="quiet-button">Validate & preview</button>
+            <button id="run-import" class="primary" disabled>Import validated files</button>
+          </div>
+          <span id="import-message" class="muted small">Belum ada fail disahkan.</span>
+        </div>
+      </section>
+
+      <section id="tab-users" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar">
+            <div><h2>Users</h2><p class="muted small">Radio identities · TTT ISSI format</p></div>
+            <div class="toolbar-controls">
+              <input id="user-search" class="search-input" placeholder="Filter ISSI / label">
+              <button class="primary" id="add-user-button">+ Add user</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>ISSI</th><th>Last seen</th><th>GSSI</th><th>MCC</th><th>MNC</th><th>Name</th><th>Actions</th></tr></thead>
+            <tbody id="users-body"></tbody></table>
+          </div>
+          <div id="users-empty" class="empty-state">Belum ada user. Import TETRA_SSI.txt atau tambah radio ID baharu.</div>
+        </div>
+        <div id="user-editor" class="panel editor hidden">
+          <div class="panel-heading"><div><h2 id="user-editor-title">Add user</h2><p class="muted small">Simpan pemetaan Radio ID</p></div><button id="close-user-editor" class="quiet-button">Close</button></div>
+          <form id="user-form" class="form-grid">
+            <label>ISSI<input name="issi" required inputmode="numeric"></label>
+            <label>GSSI<input name="gssi" required inputmode="numeric"></label>
+            <label>MCC<input name="mcc" value="502" required inputmode="numeric"></label>
+            <label>MNC<input name="mnc" value="321" required inputmode="numeric"></label>
+            <label>Name / Label<input name="label" maxlength="30"></label>
+            <label>Last seen<input name="last_seen" placeholder="DD/MM/YYYY hh:mm:ss AM"></label>
+            <div class="form-actions"><button type="submit" class="primary">Save user</button><span id="user-form-message" class="muted small"></span></div>
+          </form>
+        </div>
+      </section>
+
+      <section id="tab-logs" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar">
+            <div><h2>Log viewer</h2><p class="muted small">Service and decoder log files</p></div>
+            <div class="toolbar-controls">
+              <select id="log-select">
+                <option value="receiver">receiver.log</option><option value="telive">telive.log</option>
+                <option value="telive-console">telive-console.log</option><option value="audio">audio.log</option>
+                <option value="dashboard">dashboard.log</option>
+              </select>
+              <select id="log-lines"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select>
+              <button class="quiet-button" id="refresh-log">Refresh</button>
+            </div>
+          </div>
+          <pre id="log-content" class="log-view">Select a log file.</pre>
+        </div>
+        <div class="panel">
+          <div class="toolbar"><div><h2>Log retention</h2><p class="muted small">Padam arkib log lama sahaja. Fail log aktif tidak disentuh.</p></div></div>
+          <div class="retention-row">
+            <span>Auto retention</span><strong>3 days</strong><span class="muted small">Archived logs older than 3 days</span>
+          </div>
+          <div class="toolbar-controls retention-controls">
+            <label>Delete archived logs older than
+              <select id="retention-days"><option>1</option><option>2</option><option>3</option><option>7</option><option>30</option></select> days
+            </label>
+            <button id="purge-logs" class="danger">Delete archived logs</button>
+            <span id="retention-preview" class="muted small">Checking eligible archives…</span>
+          </div>
+          <p class="muted small">Hanya arkib yang melepasi umur pilihan akan dipadam. Fail log aktif tidak disentuh.</p>
+        </div>
+      </section>
+
+      <section id="tab-statistics" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar"><div><h2>Statistics</h2><p class="muted small">Counters based on stored dashboard records</p></div><button id="refresh-stats" class="quiet-button">Refresh</button></div>
+          <div class="stats-grid">
+            <div class="stat-box"><span>Groups</span><strong id="stat-groups">0</strong></div>
+            <div class="stat-box"><span>Radio IDs</span><strong id="stat-users">0</strong></div>
+            <div class="stat-box"><span>Selected REC TGs</span><strong id="stat-rec">0</strong></div>
+            <div class="stat-box"><span>Recorded calls</span><strong id="stat-recordings">0</strong></div>
+          </div>
+          <div class="empty-state">Call activity charts akan diaktifkan selepas signalling event collector disambungkan.</div>
+        </div>
+      </section>
+
+      <section id="tab-recordings" class="tab-panel">
+        <div class="panel">
+          <div class="toolbar"><div><h2>Recordings</h2><p class="muted small">Per-call MP3 archive for selected talkgroups</p></div><button id="refresh-recordings" class="quiet-button">Refresh</button></div>
+          <div class="recording-bulk-toolbar"><label class="recording-select-all"><input id="recordings-select-all" type="checkbox"> Select all</label><span id="recordings-selection-count" class="muted small">0 selected</span><div class="recording-bulk-actions"><button id="recordings-download" class="quiet-button" disabled>Download selected</button><button id="recordings-join" class="quiet-button" disabled>Join selected</button><button id="recordings-delete" class="danger-button" disabled>Delete selected</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th class="recording-select-cell"></th><th>Time</th><th>ISSI</th><th>GSSI</th><th>Duration</th><th>File</th><th>Audio</th></tr></thead><tbody id="recordings-body"></tbody></table></div>
+          <div id="recordings-empty" class="empty-state">Belum ada rakaman MP3. REC boleh dipilih mengikut TG dalam tab Groups; rakaman sebenar akan diaktifkan selepas call/audio matching diuji.</div>
+        </div>
+      </section>
+
+      <footer class="footer"><span>Tetra-pi Monitor</span><span id="footer-state">Backend connection pending</span></footer>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/app.js?v=recording-ui-11" defer></script>
+</body>
+</html>

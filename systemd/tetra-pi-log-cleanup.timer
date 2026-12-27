@@ -1,0 +1,11 @@
+[Unit]
+Description=Remove closed Tetra-pi receiver logs every three hours
+
+[Timer]
+OnBootSec=3h
+OnUnitActiveSec=3h
+AccuracySec=1min
+Unit=tetra-pi-log-cleanup.service
+
+[Install]
+WantedBy=timers.target

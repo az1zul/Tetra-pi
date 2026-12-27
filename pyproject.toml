@@ -9,6 +9,9 @@ description = "Headless TETRA receiver orchestration for Raspberry Pi"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 
+[project.optional-dependencies]
+dashboard = ["fastapi", "uvicorn[standard]", "pydantic"]
+
 [project.scripts]
 tetra-pi = "tetra_pi.cli:main"
 
