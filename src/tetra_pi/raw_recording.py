@@ -369,10 +369,4 @@ class RawRecordingService:
         except Exception:
             LOG.exception("Gagal memproses rakaman %s; raw source dikekalkan.", raw_file)
             temporary.unlink(missing_ok=True)
-            for process in processes:
-                if process.poll() is None:
-                    process.kill()
-                    try:
-                        process.wait(timeout=2)
-                    except subprocess.TimeoutExpired:
-                        pass
+
