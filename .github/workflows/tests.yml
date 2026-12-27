@@ -23,3 +23,44 @@ jobs:
         run: python -m compileall -q src tests
       - name: Validate example configuration
         run: PYTHONPATH=src python -m tetra_pi --config config/config.example.toml validate
+  telive-raw-recorder-patch-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Telive build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libncurses-dev libxml2-dev
+      - name: Fetch pinned upstream Telive source
+        run: |
+          git init "$RUNNER_TEMP/telive-2"
+          git -C "$RUNNER_TEMP/telive-2" remote add origin https://github.com/sq5bpf/telive-2.git
+          git -C "$RUNNER_TEMP/telive-2" fetch --depth 1 origin c372b6c85f1b68a25ce746d0dde615756c108ee4
+          git -C "$RUNNER_TEMP/telive-2" checkout --detach FETCH_HEAD
+      - name: Apply compatibility and raw recorder patches
+        run: |
+          TELIVE="$RUNNER_TEMP/telive-2/telive.c"
+          python3 - "$TELIVE" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text()
+          anchor = '#include "telive_receiver.h"'
+          nl = chr(10)
+          if 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);' not in source:
+              if anchor not in source:
+                  raise SystemExit("Telive include anchor not found")
+              declarations = (
+                  anchor + nl + nl
+                  + '/* Forward declarations required by GCC 14 before their definitions below. */' + nl
+                  + 'int tune_grxml_receiver(char *url,int rxid,uint32_t freq,int force);' + nl
+                  + 'int get_scan_range(char *list,int item);'
+              )
+              source = source.replace(anchor, declarations, 1)
+              path.write_text(source)
+          PY
+          sed -i 's/timeout_receivers(grxml_url);/timeout_receivers();/' "$TELIVE"
+          sed -i '/#include <stdint.h>/a #include <time.h>' "$RUNNER_TEMP/telive-2/telive_receiver.h"
+          python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
+      - name: Compile patched Telive
+        run: make -C "$RUNNER_TEMP/telive-2" -j2
