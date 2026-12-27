@@ -62,7 +62,7 @@ mv -f -- "$tmp_dtb" "$custom_dtb"
 trap - EXIT
 
 if [[ ! -e "$backup" ]]; then
-    cp -p -- "$config" "$backup"
+    cp -- "$config" "$backup"
 fi
 if [[ -z "$existing_tree" ]]; then
     printf '\n[all]\ndevice_tree=%s\n' "$custom_name" >>"$config"
