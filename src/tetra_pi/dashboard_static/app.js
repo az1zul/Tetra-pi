@@ -605,10 +605,13 @@
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
     const receiverMonitor = data.receiver || {};
-    const lockStatus = receiverMonitor.source_log_available === false
-      ? "NO LOG" : receiverMonitor.lock_status || "NO DATA";
+    const lockStatus = receiverMonitor.monitoring_enabled === false
+      ? "DISABLED" : receiverMonitor.source_log_available === false
+        ? "NO LOG" : receiverMonitor.lock_status || "NO DATA";
     $("#lock-status").textContent = lockStatus;
-    if (receiverMonitor.source_log_available === false) {
+    if (receiverMonitor.monitoring_enabled === false) {
+      $("#lock-note").textContent = "Pemantauan lock melalui receiver.log dimatikan untuk mengawal penggunaan storan.";
+    } else if (receiverMonitor.source_log_available === false) {
       $("#lock-note").textContent = "Log receiver tidak ditemui: " +
         (receiverMonitor.source_log_path || "/var/lib/tetra-pi/receiver.log") +
         " · semak stderr_log_file pada pipeline tetra-rx.";
