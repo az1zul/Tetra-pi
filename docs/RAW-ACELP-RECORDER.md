@@ -48,3 +48,12 @@ patch only when its expected source anchors are present; if upstream changes tho
 anchors, the build stops rather than silently producing a partially patched binary.
 When updating the Telive upstream revision, update the pinned CI source and verify
 the patch against it before deploying to the Raspberry Pi.
+## Penyimpanan dan pemulihan
+
+Fail raw lengkap disimpan bersama MP3 untuk membolehkan pengekodan semula. Pada masa ini
+worker tidak mempunyai polisi auto-retention bagi fail raw atau MP3; saiz storan akan
+bertambah selagi rakaman diteruskan. Pantau ruang cakera dan tetapkan polisi arkib/pemadaman
+sebelum penggunaan tanpa pengawasan. Jangan padam fail raw sebelum MP3 disahkan jika sumber
+asal masih diperlukan untuk proses semula. Fail akhiran `.raw.tmp` menandakan rakaman yang
+belum dimuktamadkan; jangan tukar kepada `.raw.ready` secara manual tanpa mengesahkan
+integriti kandungannya.
