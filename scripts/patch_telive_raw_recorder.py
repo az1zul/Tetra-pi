@@ -233,7 +233,11 @@ def reverse(source: str) -> str:
     start = source.index(MARKER)
     end_marker = "/* TETRA-PI RAW ACELP RECORDER END */"
     end = source.index(end_marker, start) + len(end_marker)
-    source = source[:start].rstrip("\n") + "\n" + source[end:].lstrip("\n")
+    suffix = source[end:]
+    # GLOBALS contributes one trailing newline; preserve all original upstream spacing.
+    if suffix.startswith("\n"):
+        suffix = suffix[1:]
+    source = source[:start].rstrip("\n") + suffix
     replacements = (
         (PARSING_VARS_NEW, PARSING_VARS),
         (SETUP_NEW, SETUP_OLD),
