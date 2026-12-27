@@ -97,6 +97,7 @@ static void tetra_rec_write(int usage,unsigned char *payload,int len,time_t now)
     char path[BUFLEN];
     unsigned int gssi;
     unsigned int cid;
+    int path_len;
     if (usage<1 || usage>=MAXUS || len!=1380) return;
     gssi=tetra_rec_gssi[usage];
     cid=ssis[usage].cid;
@@ -114,8 +115,9 @@ static void tetra_rec_write(int usage,unsigned char *payload,int len,time_t now)
     if (!tetra_rec_file[usage]) {
         tetra_rec_started[usage]=now;
         tetra_rec_cid[usage]=cid;
-        snprintf(path,sizeof(path),"%s/gssi-%u_usage-%d_cid-%u_start-%ld.raw.tmp",
-                 tetra_rec_directory,gssi,usage,cid,(long)now);
+        path_len=snprintf(path,sizeof(path),"%.*s/gssi-%u_usage-%d_cid-%u_start-%ld.raw.tmp",
+                          (int)sizeof(path)-96,tetra_rec_directory,gssi,usage,cid,(long)now);
+        if (path_len<0 || (size_t)path_len>=sizeof(path)) return;
         snprintf(tetra_rec_tmp[usage],sizeof(tetra_rec_tmp[usage]),"%s",path);
         tetra_rec_file[usage]=fopen(tetra_rec_tmp[usage],"wb");
         if (!tetra_rec_file[usage]) {
