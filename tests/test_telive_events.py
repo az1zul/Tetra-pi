@@ -275,7 +275,7 @@ class TeliveLogCollectorTests(unittest.TestCase):
                 ).fetchone()
 
             self.assertEqual(call[0], "released")
-            self.assertEqual(call[1], "1")
+            self.assertEqual(call[1], 1)
             self.assertEqual(call[2], "2026-12-23T21:24:48")
 
     def test_incomplete_final_line_is_not_consumed_until_newline(self):
