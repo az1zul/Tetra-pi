@@ -15,6 +15,7 @@ class TeliveRawRecorderPatchTests(unittest.TestCase):
         fixture = "\n".join(
             (
                 "struct usi ssis[MAXUS];",
+                "",
                 patch.PARSING_VARS,
                 patch.SETUP_OLD,
                 patch.CONNECT_OLD,
