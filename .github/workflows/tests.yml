@@ -29,7 +29,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Telive build dependencies
         run: |
-          sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libncurses-dev libxml2-dev
       - name: Fetch pinned upstream Telive source
         run: |
@@ -37,6 +36,7 @@ jobs:
           git -C "$RUNNER_TEMP/telive-2" remote add origin https://github.com/sq5bpf/telive-2.git
           git -C "$RUNNER_TEMP/telive-2" fetch --depth 1 origin c372b6c85f1b68a25ce746d0dde615756c108ee4
           git -C "$RUNNER_TEMP/telive-2" checkout --detach FETCH_HEAD
+          cp "$RUNNER_TEMP/telive-2/telive.c" "$RUNNER_TEMP/telive.c.before"
       - name: Apply compatibility and raw recorder patches
         run: |
           TELIVE="$RUNNER_TEMP/telive-2/telive.c"
@@ -64,3 +64,10 @@ jobs:
           python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
       - name: Compile patched Telive
         run: make -C "$RUNNER_TEMP/telive-2" -j2
+      - name: Verify raw recorder patch reverse and re-apply
+        run: |
+          TELIVE="$RUNNER_TEMP/telive-2/telive.c"
+          python3 scripts/patch_telive_raw_recorder.py reverse "$TELIVE"
+          cmp "$TELIVE" "$RUNNER_TEMP/telive.c.before"
+          python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
+          python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
