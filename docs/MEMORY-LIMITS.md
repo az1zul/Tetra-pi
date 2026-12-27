@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 # Dashboard memory limits on Raspberry Pi 4
 
 ## Why this is needed
