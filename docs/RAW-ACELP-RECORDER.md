@@ -39,3 +39,12 @@
 Ujian automatik meliputi penyegerakan allowlist dan idempotence/reverse skrip
 patch. Pengesahan akhir rakaman sebenar masih memerlukan trafik clear yang
 dikenal pasti, semakan fail raw, kejayaan decoder dan playback MP3 pada Pi.
+
+## Build compatibility
+
+The raw recorder patch is compiled in CI against the pinned Telive upstream commit
+`c372b6c85f1b68a25ce746d0dde615756c108ee4`. The upstream build script applies the
+patch only when its expected source anchors are present; if upstream changes those
+anchors, the build stops rather than silently producing a partially patched binary.
+When updating the Telive upstream revision, update the pinned CI source and verify
+the patch against it before deploying to the Raspberry Pi.
