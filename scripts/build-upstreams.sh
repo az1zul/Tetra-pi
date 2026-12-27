@@ -2,6 +2,8 @@
 # Build upstream RTL-SDR, TETRA decoder and Telive tools.
 set -eu
 
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
 if [ "$(id -u)" -ne 0 ]; then
   echo "Jalankan skrip ini dengan sudo atau sebagai root." >&2
   exit 1
@@ -72,6 +74,11 @@ unapply_osmo_compat_fix() {
 }
 
  
+unapply_telive_raw_recorder_patch() {
+  [ -f "$TELIVE_DIR/telive.c" ] || return 0
+  python3 "$ROOT_DIR/scripts/patch_telive_raw_recorder.py" reverse "$TELIVE_DIR/telive.c"
+}
+
 unapply_telive_compat_fix() {
   [ -d "$TELIVE_DIR/.git" ] || return 0
   source_file="$TELIVE_DIR/telive.c"
@@ -82,6 +89,16 @@ unapply_telive_compat_fix() {
   if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
      grep -Fq 'int get_scan_range(char *list,int item);'; then
     sed -i '/^int get_scan_range(char \*list,int item);$/d' "$source_file"
+  fi
+  if ! git -C "$TELIVE_DIR" show HEAD:telive.c 2>/dev/null |
+     grep -Fq 'timeout_receivers();'; then
+    sed -i 's/timeout_receivers();/timeout_receivers(grxml_url);/' "$source_file"
+  fi
+  header_file="$TELIVE_DIR/telive_receiver.h"
+  if [ -f "$header_file" ] &&
+     ! git -C "$TELIVE_DIR" show HEAD:telive_receiver.h 2>/dev/null |
+       grep -Fq '#include <time.h>'; then
+    sed -i '/^#include <time.h>$/d' "$header_file"
   fi
 }
 
@@ -98,7 +115,21 @@ int get_scan_range(char *list,int item);' "$source_file"
     echo "Tidak berjaya memasukkan prototype fungsi Telive dalam $source_file" >&2
     exit 1
   fi
+  if grep -Fq 'timeout_receivers(grxml_url);' "$source_file"; then
+    sed -i 's/timeout_receivers(grxml_url);/timeout_receivers();/' "$source_file"
+  elif ! grep -Fq 'timeout_receivers();' "$source_file"; then
+    echo "Tidak jumpa panggilan timeout_receivers() yang dijangka dalam $source_file" >&2
+    exit 1
+  fi
+  header_file="$TELIVE_DIR/telive_receiver.h"
+  if ! grep -Fq '#include <time.h>' "$header_file"; then
+    sed -i '/^#include <stdint.h>$/a #include <time.h>' "$header_file"
+  fi
 }
+apply_telive_raw_recorder_patch() {
+  python3 "$ROOT_DIR/scripts/patch_telive_raw_recorder.py" apply "$TELIVE_DIR/telive.c"
+}
+
 
 apply_osmo_compat_fix() {
   source_file="$OSMO_DIR/src/tetra_upper_mac.c"
@@ -125,12 +156,14 @@ apply_osmo_compat_fix() {
   fi
 }
 unapply_osmo_compat_fix
+unapply_telive_raw_recorder_patch
 unapply_telive_compat_fix
 clone_or_update "$RTL_REPO" "$RTL_DIR"
 clone_or_update "$OSMO_REPO" "$OSMO_DIR"
 clone_or_update "$TELIVE_REPO" "$TELIVE_DIR"
 apply_osmo_compat_fix
 apply_telive_compat_fix
+apply_telive_raw_recorder_patch
 
 cmake -S "$RTL_DIR" -B "$RTL_DIR/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$RTL_DIR/build" --parallel "$JOBS"
@@ -165,6 +198,7 @@ install -m 0755 "$OSMO_DIR/src/tetra-rx" /usr/local/bin/tetra-rx
   git -C "$OSMO_DIR" rev-parse HEAD
   printf 'telive-2: '
   git -C "$TELIVE_DIR" rev-parse HEAD
+  printf 'tetra-pi telive raw ACELP recorder patch: 1\n'
 } > "$BASE_DIR/UPSTREAM-VERSIONS.txt"
 
 printf '\nBuild selesai. Binary dipasang:\n'
