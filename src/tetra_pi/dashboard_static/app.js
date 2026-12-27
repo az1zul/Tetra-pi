@@ -605,11 +605,13 @@
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
     const receiverMonitor = data.receiver || {};
-    const lockStatus = receiverMonitor.monitoring_enabled === false
+    const monitoringDisabled = receiverMonitor.monitoring_enabled === false ||
+      receiverMonitor.lock_status === "NOT LOGGED";
+    const lockStatus = monitoringDisabled
       ? "DISABLED" : receiverMonitor.source_log_available === false
         ? "NO LOG" : receiverMonitor.lock_status || "NO DATA";
     $("#lock-status").textContent = lockStatus;
-    if (receiverMonitor.monitoring_enabled === false) {
+    if (monitoringDisabled) {
       $("#lock-note").textContent = "Pemantauan lock melalui receiver.log dimatikan untuk mengawal penggunaan storan.";
     } else if (receiverMonitor.source_log_available === false) {
       $("#lock-note").textContent = "Log receiver tidak ditemui: " +
