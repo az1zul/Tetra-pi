@@ -36,7 +36,6 @@ jobs:
           git -C "$RUNNER_TEMP/telive-2" remote add origin https://github.com/sq5bpf/telive-2.git
           git -C "$RUNNER_TEMP/telive-2" fetch --depth 1 origin c372b6c85f1b68a25ce746d0dde615756c108ee4
           git -C "$RUNNER_TEMP/telive-2" checkout --detach FETCH_HEAD
-          cp "$RUNNER_TEMP/telive-2/telive.c" "$RUNNER_TEMP/telive.c.before"
       - name: Apply compatibility and raw recorder patches
         run: |
           TELIVE="$RUNNER_TEMP/telive-2/telive.c"
@@ -61,6 +60,7 @@ jobs:
           PY
           sed -i 's/timeout_receivers(grxml_url);/timeout_receivers();/' "$TELIVE"
           sed -i '/#include <stdint.h>/a #include <time.h>' "$RUNNER_TEMP/telive-2/telive_receiver.h"
+          cp "$TELIVE" "$RUNNER_TEMP/telive.c.before"
           python3 scripts/patch_telive_raw_recorder.py apply "$TELIVE"
       - name: Compile patched Telive
         run: make -C "$RUNNER_TEMP/telive-2" -j2
