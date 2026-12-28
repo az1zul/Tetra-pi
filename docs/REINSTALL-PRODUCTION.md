@@ -11,11 +11,12 @@ upstream tidak disimpan dalam repository dan mesti dipulihkan secara berasingan.
 
 ## Keadaan production semasa
 
-Deployment production `azl-67` menggunakan kod receiver-lock pada commit
-`f69aa1d`. `main` pada `a2e59ad` mengandungi commit tersebut bersama patch raw
-ACELP recorder yang boleh dibina semula daripada source. Gunakan `main` terkini
-untuk pemasangan bersih; jangan checkout `f69aa1d` jika ingin membina semula raw
-recorder kerana skrip patch reproducible belum berada dalam commit itu.
+Release **0.3.0** ialah baseline production semasa. Ia menggabungkan kod
+production `azl-67` dengan patch raw ACELP recorder yang boleh dibina semula
+daripada source, pembetulan pacing Icecast dan pengurusan Groups/GSSI terkini.
+Gunakan `main` terkini atau tag release untuk pemasangan bersih; jangan checkout
+commit lama `f69aa1d` jika ingin membina semula raw recorder kerana skrip patch
+reproducible belum berada dalam commit itu.
 
 Deployment lama mempunyai dua salinan kod: dashboard dan event collector dari
 `/opt/tetra-pi-next/src`, manakala supervisor menggunakan `/opt/tetra-pi/src`.

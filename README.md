@@ -2,19 +2,17 @@
 
 Headless TETRA receiver orchestration and audio distribution for Raspberry Pi.
 
-## Current release: 0.2.0 — receive, Telive and audio foundation
+## Current release: 0.3.0 — production dashboard and receiver hardening
 
-This release adds:
+This release includes:
 
-- Python 3.11+ CLI and TOML configuration validation.
-- A supervised subprocess receive pipeline: RTL-SDR demodulator to TETRA decoder.
-- Managed Telive ncurses session in a pseudo-terminal, with UDP readiness gating.
-- ACELP playback bridge using external `cdecoder` / `sdecoder`.
-- Separate ALSA speaker and optional Icecast MP3 output workers.
-- Bounded audio queues, Icecast reconnect handling and systemd integration.
-- Installer, upstream build helper, diagnostics and unit tests.
-
-The full chain still needs testing with the target Raspberry Pi, RTL-SDR and actual ETSI codec binaries. No hardware success is claimed by this release.
+- A supervised RTL-SDR to `tetra-rx` pipeline, managed Telive session and ETSI ACELP playback.
+- Filtered, hourly `receiver-sync.log` telemetry with LOCKED, STALE, NO LOCK and UNKNOWN states.
+- An operational dashboard for receiver health, waterfall, calls, groups, radio users, statistics and recordings.
+- Automatic GSSI discovery from `D-SETUP`, last-seen tracking, NEW indicators, inline editing, sorting and bulk REC selection.
+- TTT-compatible GSSI, SSI, REC GSSI, MCC, status-code and unknown-protocol import/export.
+- Dual-usage stereo playback, normalized recording archives and steady real-time Icecast output pacing.
+- Repeatable Telive raw ACELP recorder integration, dashboard memory protection, bounded logs and automated tests.
 
 ## Quick start
 
@@ -88,7 +86,7 @@ tetra-pi daemon   # used by systemd
 
 The receive path is `tetra-rtlsdr | tetra-rx`. The decoder sends signalling to Telive over UDP. Telive passes ACELP voice frames to the replacement `tplay` command, which decodes them to PCM and routes audio to ALSA and, optionally, Icecast.
 
-See [installation](docs/INSTALLATION.md), [production reinstall manual](docs/REINSTALL-PRODUCTION.md), [dashboard memory protection](docs/MEMORY-LIMITS.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), and [roadmap](docs/ROADMAP.md).
+See [installation](docs/INSTALLATION.md), [production reinstall manual](docs/REINSTALL-PRODUCTION.md), [Groups, GSSI discovery and TTT compatibility](docs/GROUPS.md), [dashboard memory protection](docs/MEMORY-LIMITS.md), [raw ACELP recorder](docs/RAW-ACELP-RECORDER.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), [changelog](CHANGELOG.md), and [roadmap](docs/ROADMAP.md).
 
 ## Legal and licensing
 

@@ -1,6 +1,6 @@
 # Installation and first run
 
-Release 0.2.0 includes a CLI, TOML configuration, process supervision, a managed Telive pseudo-terminal, and an ACELP-to-PCM audio bridge. The full receive and audio chain still needs target Raspberry Pi validation.
+Release 0.3.0 includes the production receiver and audio foundation, filtered receiver lock telemetry, the operational dashboard with GSSI discovery and TTT compatibility, raw ACELP recorder integration, and steady Icecast output pacing.
 
 ## Requirements
 
@@ -89,7 +89,7 @@ sudo tetra-pi logs
 
 ## Current limitations
 
-- The build scripts have not been executed on the target Pi in this development environment.
+- Hardware results depend on the Raspberry Pi model, audio HAT/ALSA device, RTL-SDR power and the separately installed ETSI codec binaries.
 - The TETRA decoder upstream describes itself as experimental and warns about crashes with real-world traffic.
 - The assumed audio format is mono S16_LE at 8 kHz based on Telive's scripts; verify it with the actual codec binaries.
 - Local tests used pass-through stand-in decoder programs and a mock Icecast HTTP server. They did not test the ETSI codec, actual ALSA hardware, real Icecast or RTL-SDR reception.

@@ -1,0 +1,149 @@
+# Groups, penemuan GSSI dan keserasian TTT
+
+Dokumen ini menerangkan maksud data dan tingkah laku tab **Groups** dalam
+dashboard Tetra-pi. Ia juga merekodkan bahagian mana yang mempengaruhi runtime
+dan bahagian mana yang hanya metadata keserasian TTT.
+
+## Medan group
+
+| Medan | Maksud dan kesan runtime |
+|---|---|
+| GSSI | ID kumpulan TETRA. Menjadi kunci utama bersama MCC dan MNC. |
+| MCC / MNC | Kod rangkaian bagi GSSI tersebut. |
+| Alias | Nama paparan group. Hanya alias dipaparkan; jika kosong dashboard menunjukkan `—`. Negara MCC tidak digaulkan ke nama group. |
+| Priority | Metadata TTT bernilai 0–9. Disimpan dan dieksport ke TTT, tetapi **tidak digunakan oleh audio mixer**. |
+| Lockout skip | Metadata TTT `True`/`False`. Disimpan dan dieksport, tetapi runtime Tetra-pi belum melaksanakan logik lockout. |
+| Last seen | Masa terakhir `D-SETUP` bagi group itu diproses oleh event collector. |
+| First seen | Masa kali pertama GSSI tidak dikenali ditemui secara automatik. Nilainya tidak ditulis semula selepas itu. |
+| REC | Pilihan rakaman bagi GSSI. Nilai disimpan dalam `recording_groups`. |
+
+## Priority, lockout dan pemilihan audio
+
+Priority pada group **bukan** priority pemain audio. `MultiUsageAudio` memilih
+sehingga dua usage mengikut ketibaan: usage pertama mendapat Left dan usage
+kedua mendapat Right. Usage ketiga yang serentak tidak dipilih berdasarkan
+priority group.
+
+Kolum Priority pada tab Calls berasal daripada medan Telive dan bukan nilai
+Priority group. Lockout skip juga tidak mengubah pemilihan usage, playback atau
+REC.
+
+Kedua-dua medan dikekalkan kerana ia sebahagian daripada format TTT. Dashboard
+membenarkan Priority dan Lockout skip diedit terus dalam jadual supaya data TTT
+tidak perlu dibuka melalui borang berasingan.
+
+## Last seen dan penanda NEW
+
+Setiap `D-SETUP` yang membawa SSI group akan:
+
+1. mencipta baris group jika GSSI/MCC/MNC belum wujud;
+2. menetapkan `first_seen` dan `last_seen` untuk group baharu;
+3. mengemas kini `last_seen` untuk group sedia ada;
+4. membolehkan call semasa dipadankan dengan group tersebut.
+
+Migrasi pangkalan data mengisi `last_seen` lama daripada `MAX(calls.started_at)`
+bagi pemasangan yang telah mempunyai sejarah panggilan. Group yang diimport
+tetapi belum pernah didengar kekal `—`.
+
+Lencana **NEW** dikira secara dinamik: `first_seen` mesti jatuh pada tarikh
+kalendar semasa Raspberry Pi. Lencana hilang selepas tarikh bertukar tanpa perlu
+membersihkan pangkalan data. Group yang diimport atau ditambah manual sebelum
+ini mempunyai `first_seen = NULL`, jadi ia tidak ditanda NEW secara palsu.
+
+## Mengapa hanya D-SETUP mencipta group
+
+Log Telive production menunjukkan peranan berbeza:
+
+```text
+FUNC:D-CONNECT SSI:01313017 IDX:011 IDT:6 ENCR:0
+FUNC:D-SETUP   SSI:00090631 IDX:011 IDT:6 ENCR:0
+```
+
+`D-SETUP` membawa GSSI group (`90631`), manakala `D-CONNECT` membawa ISSI radio
+individu (`1313017`). Oleh sebab itu auto-discovery hanya menggunakan
+`D-SETUP`. Memasukkan semua identiti sebagai group akan mencemarkan jadual
+dengan ISSI radio.
+
+Jika MCC/MNC belum diketahui, nilai terkini daripada `NETINFO1` digunakan. Bila
+GSSI yang sama diterima semula, hanya `last_seen` dikemas kini; alias, priority
+dan pilihan lockout pengguna tidak ditimpa. Group automatik yang dipadam boleh
+dicipta semula jika `D-SETUP` yang sama diterima lagi.
+
+## REC dan pilihan pukal
+
+Setiap baris mempunyai checkbox REC. Checkbox pada header REC ialah pilihan
+pukal tiga keadaan:
+
+- semua group yang dipaparkan dipilih → checked;
+- sebahagian dipilih → indeterminate;
+- tiada dipilih → unchecked.
+
+Menukar checkbox header hanya mengubah group yang lulus carian semasa, bukan
+group tersembunyi. UI menghantar satu permintaan atomik ke
+`POST /api/groups/record-batch`. Pilihan ini kemudian dieksport sebagai
+`TETRA_rec_gssi.txt` dan digunakan untuk allowlist raw recorder.
+
+## Alias, carian dan sorting
+
+Lajur Alias memaparkan alias group atau `—`. Medan negara MCC tidak ditunjukkan
+dalam jadual Groups.
+
+Tajuk berikut boleh diklik untuk sorting menaik atau menurun:
+
+- **GSSI** — perbandingan nombor, bukan string;
+- **Last seen** — klik pertama memaparkan yang terbaharu dahulu;
+- **Alias** — perbandingan teks tanpa mengira huruf besar/kecil.
+
+Nilai kosong bagi Last seen dan Alias sentiasa diletakkan di bawah. Carian
+menapis GSSI, alias, MCC dan MNC sebelum sorting.
+
+## Edit inline
+
+Klik **Edit** membuka borang terus di bawah baris yang sama. Pengguna boleh
+mengubah GSSI, MCC, MNC, alias, priority dan lockout skip kemudian memilih
+**Save changes** atau **Cancel**. Baris tidak berpindah ke panel bawah dan
+kedudukan sorting semasa dikekalkan.
+
+Jika identiti GSSI/MCC/MNC ditukar, rekod lama dipadam selepas rekod baharu
+disimpan. Pilihan REC dipindahkan apabila GSSI berubah. Butang **+ Add group**
+menggunakan borang bawah kerana belum ada baris sedia ada untuk dikembangkan.
+
+## Format TETRA_GSSI.txt
+
+Fail TTT menggunakan enam medan dipisahkan titik koma:
+
+```text
+GSSI;MCC;MNC;Alias;Priority;LockoutSkip
+90611;502;321;ATC-OPS;2;True
+90631;502;321;AFRS;8;False
+```
+
+Peraturan:
+
+- GSSI, MCC dan MNC mesti digit perpuluhan;
+- Priority mesti integer 0 hingga 9;
+- LockoutSkip mesti `True` atau `False`;
+- alias boleh kosong, maksimum 30 aksara, dan tidak boleh mengandungi `;` atau
+  `|`;
+- kombinasi GSSI/MCC/MNC mesti unik;
+- baris kosong diabaikan dan hujung baris CRLF atau LF diterima.
+
+Group yang ditemui secara automatik tetapi belum diberi alias dieksport dengan
+alias kosong, contohnya:
+
+```text
+90699;502;321;;0;False
+```
+
+`first_seen`, `last_seen`, negara MCC dan status runtime lain tidak dimasukkan
+ke `TETRA_GSSI.txt`; format kekal serasi dengan TTT. Import menggabungkan atau
+mengemas kini group dan tidak memadam pilihan runtime. Export menyediakan fail
+individu serta pek ZIP bagi semua fail TTT yang diurus.
+
+## Keperluan operasi
+
+- `tetra-pi-events.service` mesti aktif untuk penemuan dan `last_seen`.
+- Penanda NEW mengikut zon waktu sistem Raspberry Pi.
+- Pilihan REC akhirnya mencerminkan allowlist yang digunakan oleh raw recorder.
+- Priority dan Lockout skip tidak boleh dianggap sebagai kawalan keselamatan atau
+  kawalan pemilihan audio.
