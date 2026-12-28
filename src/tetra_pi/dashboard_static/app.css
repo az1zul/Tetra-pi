@@ -287,23 +287,17 @@ tbody tr:last-child td { border-bottom:0; }
 .row-actions { display:flex; gap:6px; }
 .small-action { border:1px solid #303a4d; background:#171e2c; color:#bdc9dd; border-radius:5px; padding:5px 7px; font-size:9px; }
 .small-action:hover { border-color:#5a83c9; color:white; }
-.rec-check { width:15px; height:15px; cursor:pointer; accent-color:var(--red); }
 #groups-table .sort-button {
   display:inline-flex; align-items:center; gap:6px; padding:0; border:0;
   background:transparent; color:inherit; font:inherit; font-weight:750; letter-spacing:inherit;
 }
 #groups-table .sort-button:hover, #groups-table .sort-button:focus-visible { color:#d7e5ff; }
 #groups-table .sort-indicator { display:inline-block; min-width:9px; color:#77a4f4; font-size:9px; }
-.rec-head { white-space:nowrap; }
-.rec-head input { margin-left:7px; vertical-align:-2px; cursor:pointer; }
 .gssi-cell { display:flex; align-items:center; gap:7px; }
 #groups-body .inline-number {
   width:54px; min-height:29px; padding:4px 5px; text-align:center;
   font-variant-numeric:tabular-nums; font-weight:700;
 }
-.inline-toggle { display:inline-flex; align-items:center; gap:7px; color:#b9c7df; cursor:pointer; white-space:nowrap; }
-.inline-toggle input { cursor:pointer; }
-.inline-toggle input:disabled { cursor:default; }
 .group-alias { min-width:110px; color:#d5e1f5; }
 .empty-state { color:#77839b; text-align:center; padding:31px 14px; font-size:11px; line-height:1.55; }
 .empty-state.compact { padding:18px 4px; }

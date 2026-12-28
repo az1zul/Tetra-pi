@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=overview-info-22">
+  <link rel="stylesheet" href="/assets/app.css?v=groups-edit-only-23">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -255,11 +255,9 @@
             <table id="groups-table"><thead><tr>
               <th aria-sort="ascending"><button class="sort-button" data-sort="gssi">GSSI<span class="sort-indicator">▲</span></button></th>
               <th><button class="sort-button" data-sort="last_seen">Last seen<span class="sort-indicator"></span></button></th>
-              <th class="rec-head"><span>REC</span><input id="groups-rec-all" type="checkbox" aria-label="Select or clear recording for all visible groups" title="Select all / none for visible groups"></th>
               <th>MCC</th><th>MNC</th>
               <th title="TTT metadata 0-9. Not used by the audio mixer.">Priority</th>
               <th><button class="sort-button" data-sort="label">Alias<span class="sort-indicator"></span></button></th>
-              <th title="TTT metadata. Runtime lockout logic is not implemented.">Lockout skip</th>
               <th>Actions</th>
             </tr></thead>
             <tbody id="groups-body"></tbody></table>
@@ -275,6 +273,7 @@
             <label>Name / Label<input name="label" maxlength="30"></label>
             <label>Priority<select name="priority"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
             <label class="check-label form-check"><input name="lockout_skip" type="checkbox"> Lockout skip</label>
+            <label class="check-label form-check"><input name="rec" type="checkbox"> REC enabled</label>
             <div class="form-actions"><button type="submit" class="primary">Save group</button><span id="group-form-message" class="muted small"></span></div>
           </form>
         </div>
@@ -354,6 +353,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=overview-info-22" defer></script>
+  <script src="/assets/app.js?v=groups-edit-only-23" defer></script>
 </body>
 </html>

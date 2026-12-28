@@ -12,10 +12,10 @@ dan bahagian mana yang hanya metadata keserasian TTT.
 | MCC / MNC | Kod rangkaian bagi GSSI tersebut. |
 | Alias | Nama paparan group. Hanya alias dipaparkan; jika kosong dashboard menunjukkan `—`. Negara MCC tidak digaulkan ke nama group. |
 | Priority | Metadata TTT bernilai 0–9. Disimpan dan dieksport ke TTT, tetapi **tidak digunakan oleh audio mixer**. |
-| Lockout skip | Metadata TTT `True`/`False`. Disimpan dan dieksport, tetapi runtime Tetra-pi belum melaksanakan logik lockout. |
+| Lockout skip | Metadata TTT `True`/`False`. Disimpan dan dieksport, tetapi runtime Tetra-pi belum melaksanakan logik lockout. Dipaparkan dalam Edit sahaja. |
 | Last seen | Masa terakhir `D-SETUP` bagi group itu diproses oleh event collector. |
 | First seen | Masa kali pertama GSSI tidak dikenali ditemui secara automatik. Nilainya tidak ditulis semula selepas itu. |
-| REC | Pilihan rakaman bagi GSSI. Nilai disimpan dalam `recording_groups`. |
+| REC | Pilihan rakaman bagi GSSI. Nilai disimpan dalam `recording_groups` dan dipaparkan dalam Edit sahaja. |
 
 ## Priority, lockout dan pemilihan audio
 
@@ -28,9 +28,9 @@ Kolum Priority pada tab Calls berasal daripada medan Telive dan bukan nilai
 Priority group. Lockout skip juga tidak mengubah pemilihan usage, playback atau
 REC.
 
-Kedua-dua medan dikekalkan kerana ia sebahagian daripada format TTT. Dashboard
-membenarkan Priority dan Lockout skip diedit terus dalam jadual supaya data TTT
-tidak perlu dibuka melalui borang berasingan.
+Kedua-dua medan dikekalkan kerana ia sebahagian daripada format TTT. Priority
+boleh diedit terus dalam jadual, manakala REC enabled dan Lockout skip tersedia
+di dalam borang Edit tanpa memenuhi jadual utama.
 
 ## Last seen dan penanda NEW
 
@@ -69,19 +69,13 @@ GSSI yang sama diterima semula, hanya `last_seen` dikemas kini; alias, priority
 dan pilihan lockout pengguna tidak ditimpa. Group automatik yang dipadam boleh
 dicipta semula jika `D-SETUP` yang sama diterima lagi.
 
-## REC dan pilihan pukal
+## REC
 
-Setiap baris mempunyai checkbox REC. Checkbox pada header REC ialah pilihan
-pukal tiga keadaan:
-
-- semua group yang dipaparkan dipilih → checked;
-- sebahagian dipilih → indeterminate;
-- tiada dipilih → unchecked.
-
-Menukar checkbox header hanya mengubah group yang lulus carian semasa, bukan
-group tersembunyi. UI menghantar satu permintaan atomik ke
-`POST /api/groups/record-batch`. Pilihan ini kemudian dieksport sebagai
-`TETRA_rec_gssi.txt` dan digunakan untuk allowlist raw recorder.
+Kolum REC tidak dipaparkan dalam jadual utama. Nilai REC masih disimpan dalam
+`recording_groups`, boleh ditukar melalui checkbox **REC enabled** semasa Edit
+atau Add group, dan dieksport sebagai `TETRA_rec_gssi.txt`. Pilihan ini digunakan
+untuk allowlist raw recorder. API batch `POST /api/groups/record-batch` dikekalkan
+untuk keserasian, tetapi tiada lagi checkbox pukal pada paparan jadual.
 
 ## Alias, carian dan sorting
 
@@ -100,13 +94,14 @@ menapis GSSI, alias, MCC dan MNC sebelum sorting.
 ## Edit inline
 
 Klik **Edit** membuka borang terus di bawah baris yang sama. Pengguna boleh
-mengubah GSSI, MCC, MNC, alias, priority dan lockout skip kemudian memilih
-**Save changes** atau **Cancel**. Baris tidak berpindah ke panel bawah dan
-kedudukan sorting semasa dikekalkan.
+mengubah GSSI, MCC, MNC, alias, priority, REC enabled dan lockout skip kemudian
+memilih **Save changes** atau **Cancel**. Baris tidak berpindah ke panel bawah
+dan kedudukan sorting semasa dikekalkan.
 
 Jika identiti GSSI/MCC/MNC ditukar, rekod lama dipadam selepas rekod baharu
-disimpan. Pilihan REC dipindahkan apabila GSSI berubah. Butang **+ Add group**
-menggunakan borang bawah kerana belum ada baris sedia ada untuk dikembangkan.
+disimpan dan nilai REC akhir mengikut checkbox dalam borang. Butang **+ Add
+group** menggunakan borang bawah kerana belum ada baris sedia ada untuk
+dikembangkan.
 
 ## Format TETRA_GSSI.txt
 

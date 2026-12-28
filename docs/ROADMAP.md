@@ -28,7 +28,7 @@ hardware validation or an operational policy.
 - [x] Recording playback, seeking, normalization and batch download/join/delete.
 - [x] Automatic GSSI discovery from `D-SETUP` with first/last seen tracking.
 - [x] Same-day NEW indicator, alias display, sorting and inline group editing.
-- [x] Single and bulk REC selection backed by atomic API operations.
+- [x] REC selection remains editable in the group editor and feeds TTT export and the raw-recorder allowlist; atomic batch API support is retained.
 - [x] TTT-compatible GSSI, SSI, REC GSSI, MCC, status and SDS protocol files.
 - [x] Dashboard authentication, LAN editing and remote read-only access.
 - [x] Dashboard memory limits, cgroup DTB setup and bounded/rotated logs.

@@ -801,18 +801,6 @@
     return filtered;
   }
 
-  function updateGroupRecAll(groups) {
-    const checkbox = $("#groups-rec-all");
-    if (!checkbox) return;
-    const selected = groups.filter(group => group.rec).length;
-    checkbox.checked = groups.length > 0 && selected === groups.length;
-    checkbox.indeterminate = selected > 0 && selected < groups.length;
-    checkbox.disabled = !state.admin || groups.length === 0;
-    checkbox.title = groups.length
-      ? "Select all / none for the " + groups.length + " visible group(s)"
-      : "No visible groups";
-  }
-
   function sameGroupIdentity(left, right) {
     return Boolean(left && right &&
       left.gssi === right.gssi && left.mcc === right.mcc && left.mnc === right.mnc);
@@ -822,7 +810,7 @@
     const priorityOptions = Array.from({ length: 10 }, (_, value) =>
       '<option value="' + value + '"' + (Number(group.priority) === value ? " selected" : "") + '>' + value + '</option>'
     ).join("");
-    return '<tr class="inline-editor-row group-inline-editor-row"><td colspan="9"><div class="inline-editor">' +
+    return '<tr class="inline-editor-row group-inline-editor-row"><td colspan="7"><div class="inline-editor">' +
       '<div class="inline-editor-heading"><strong>Edit GSSI ' + escapeHtml(group.gssi) +
       '</strong><button type="button" class="quiet-button" data-action="cancel-group-edit">Cancel</button></div>' +
       '<form class="form-grid group-inline-form" data-inline-group-form>' +
@@ -832,6 +820,7 @@
       '<label>Alias<input name="label" maxlength="30" value="' + escapeHtml(group.label || "") + '"></label>' +
       '<label title="TTT metadata 0-9; not used by the audio mixer">Priority<select name="priority">' + priorityOptions + '</select></label>' +
       '<label class="check-label form-check"><input name="lockout_skip" type="checkbox"' + (group.lockout_skip ? " checked" : "") + '> Lockout skip</label>' +
+      '<label class="check-label form-check"><input name="rec" type="checkbox"' + (group.rec ? " checked" : "") + '> REC enabled</label>' +
       '<div class="form-actions"><button type="submit" class="primary">Save changes</button>' +
       '<span class="muted small" data-group-form-message></span></div></form></div></td></tr>';
   }
@@ -852,14 +841,10 @@
       const row = '<tr><td><div class="gssi-cell"><span class="id-cell">' + escapeHtml(group.gssi) + '</span>' +
       (group.is_new ? '<span class="badge new">NEW</span>' : '') + '</div></td>' +
       '<td title="' + escapeHtml(group.last_seen || "Never observed") + '">' + escapeHtml(formatGroupLastSeen(group.last_seen)) + '</td>' +
-      '<td><input class="rec-check" type="checkbox" data-action="rec" data-gssi="' + escapeHtml(group.gssi) + '" ' +
-      (group.rec ? "checked " : "") + (state.admin ? "" : "disabled ") + 'aria-label="Record GSSI ' + escapeHtml(group.gssi) + '"></td>' +
       '<td>' + escapeHtml(group.mcc) + '</td><td>' + escapeHtml(group.mnc) + '</td>' +
       '<td><input class="inline-number" type="number" min="0" max="9" step="1" value="' + escapeHtml(group.priority) +
       '" data-action="priority" ' + groupKey(group) + ' ' + disabled + 'title="TTT metadata 0-9; not used by the audio mixer" aria-label="Priority for GSSI ' + escapeHtml(group.gssi) + '"></td>' +
       '<td class="group-alias">' + escapeHtml(group.label || "—") + '</td>' +
-      '<td><label class="inline-toggle"><input type="checkbox" data-action="lockout" ' + groupKey(group) + ' ' +
-      (group.lockout_skip ? "checked " : "") + disabled + '><span>' + (group.lockout_skip ? "Skip" : "Normal") + '</span></label></td>' +
       '<td><div class="row-actions"><button class="small-action" data-action="edit-group" data-gssi="' + escapeHtml(group.gssi) +
       '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '">Edit</button>' +
       '<button class="small-action" data-action="delete-group" data-gssi="' + escapeHtml(group.gssi) +
@@ -868,7 +853,6 @@
       return row + (state.editingGroupInline && sameGroupIdentity(state.editingGroup, group)
         ? renderInlineGroupEditor(group) : "");
     }).join("");
-    updateGroupRecAll(filtered);
     $("#groups-empty").classList.toggle("hidden", filtered.length > 0);
     $("#groups-empty").textContent = state.groups.length ? "Tiada group untuk filter ini." : "Belum ada group. Import TETRA_GSSI.txt atau tambah TG baharu.";
   }
@@ -897,6 +881,7 @@
     form.elements.label.value = "";
     form.elements.priority.value = "0";
     form.elements.lockout_skip.checked = false;
+    form.elements.rec.checked = false;
     form.elements.gssi.readOnly = false;
     $("#group-editor-title").textContent = "Add group";
     $("#group-form-message").textContent = "";
@@ -920,22 +905,21 @@
     const payload = {
       gssi: form.elements.gssi.value.trim(), mcc: form.elements.mcc.value.trim(),
       mnc: form.elements.mnc.value.trim(), label: form.elements.label.value.trim(),
-      priority: Number(form.elements.priority.value), lockout_skip: form.elements.lockout_skip.checked
+      priority: Number(form.elements.priority.value), lockout_skip: form.elements.lockout_skip.checked,
+      rec: form.elements.rec.checked
     };
     try {
       await api("/api/groups", { method: "POST", body: JSON.stringify(payload) });
       const old = state.editingGroup;
       if (old && (old.gssi !== payload.gssi || old.mcc !== payload.mcc || old.mnc !== payload.mnc)) {
-        if (old.rec && old.gssi !== payload.gssi) {
-          await api("/api/groups/" + encodeURIComponent(payload.gssi) + "/record", {
-            method: "POST", body: JSON.stringify({ enabled: true })
-          });
-        }
         await api("/api/groups", {
           method: "DELETE",
           body: JSON.stringify({ gssi: old.gssi, mcc: old.mcc, mnc: old.mnc })
         });
       }
+      await api("/api/groups/" + encodeURIComponent(payload.gssi) + "/record", {
+        method: "POST", body: JSON.stringify({ enabled: payload.rec })
+      });
       state.editingGroup = null;
       state.editingGroupInline = false;
       showToast("Group saved.");
@@ -947,42 +931,6 @@
     } catch (error) {
       formMessage.textContent = error.message;
       showToast(error.message, true);
-    }
-  }
-
-  async function setRec(gssi, enabled) {
-    if (!state.admin) return;
-    try {
-      await api("/api/groups/" + encodeURIComponent(gssi) + "/record", {
-        method: "POST", body: JSON.stringify({ enabled })
-      });
-      showToast("REC " + (enabled ? "enabled" : "disabled") + " for " + gssi + ".");
-      await loadGroups();
-    } catch (error) {
-      showToast(error.message, true);
-      await loadGroups();
-    }
-  }
-
-  async function setVisibleRec(enabled) {
-    if (!state.admin) {
-      renderGroups();
-      return;
-    }
-    const gssis = visibleGroups().map(group => group.gssi);
-    if (!gssis.length) {
-      renderGroups();
-      return;
-    }
-    try {
-      const result = await api("/api/groups/record-batch", {
-        method: "POST", body: JSON.stringify({ gssis, enabled })
-      });
-      showToast("REC " + (enabled ? "enabled" : "disabled") + " for " + result.updated + " visible group(s).");
-      await loadGroups();
-    } catch (error) {
-      showToast(error.message, true);
-      renderGroups();
     }
   }
 
@@ -1714,7 +1662,6 @@
     $("#close-group-editor").addEventListener("click", () => $("#group-editor").classList.add("hidden"));
     $("#group-form").addEventListener("submit", saveGroup);
     $("#group-search").addEventListener("input", renderGroups);
-    $("#groups-rec-all").addEventListener("change", event => setVisibleRec(event.currentTarget.checked));
     $("#groups-table thead").addEventListener("click", event => {
       const button = event.target.closest("[data-sort]");
       if (!button) return;
@@ -1743,10 +1690,6 @@
     $("#groups-body").addEventListener("change", event => {
       const control = event.target.closest("[data-action]");
       if (!control) return;
-      if (control.dataset.action === "rec") {
-        setRec(control.dataset.gssi, control.checked);
-        return;
-      }
       const group = groupFromElement(control);
       if (control.dataset.action === "priority") {
         const raw = control.value.trim();
@@ -1757,12 +1700,6 @@
           return;
         }
         updateGroupField(group, { priority: value }, "Priority updated for " + control.dataset.gssi + ".");
-      } else if (control.dataset.action === "lockout") {
-        updateGroupField(
-          group,
-          { lockout_skip: control.checked },
-          "Lockout skip " + (control.checked ? "enabled" : "disabled") + " for " + control.dataset.gssi + "."
-        );
       }
     });
 
