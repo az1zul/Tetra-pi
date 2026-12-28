@@ -6,12 +6,12 @@
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     selectedRecordingIds: new Set(),
-    frames: [], recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
+    recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
     slotAliasEditor: null,
     editingUser: null, editingUserInline: false, activeTab: "overview", toastTimer: null,
-    livePollTimer: null, framesLoading: false, latestSignallingLoading: false,
+    livePollTimer: null, latestSignallingLoading: false,
     callsLoading: false, tttImportPayload: null
   };
 
@@ -73,7 +73,7 @@
 
   function updateWriteControls() {
     const disabled = !state.admin;
-    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import", "#purge-logs",
+    ["#add-group-button", "#add-user-button", "#import-ttt-button", "#export-ttt-button", "#run-import",
       "#waterfall-toggle", "#waterfall-apply-frequency", "#waterfall-apply-ppm", "#waterfall-apply-gain"].forEach(selector => {
       const node = $(selector);
       if (node) node.disabled = disabled;
@@ -425,21 +425,19 @@
     stopLivePolling();
     if (!state.authenticated) return;
 
-    const interval = tab === "frames" || tab === "calls" ? 3000 :
+    const interval = tab === "calls" ? 3000 :
       tab === "overview" || tab === "waterfall" ? 5000 : 0;
     if (!interval) return;
 
     state.livePollTimer = setInterval(() => {
       if (!state.authenticated || state.activeTab !== tab) return;
-      const task = tab === "frames" ? loadFrames() :
-        tab === "calls" ? loadCalls() :
+      const task = tab === "calls" ? loadCalls() :
         tab === "waterfall" ? loadWaterfallStatus() :
         tab === "overview" ? Promise.all([loadLatestSignalling(), loadTimeslots()]) :
         loadLatestSignalling();
       task.catch(error => {
         if (!state.authenticated) return;
-        const status = tab === "frames" ? $("#frames-update-status") :
-          tab === "calls" ? $("#calls-update-status") :
+        const status = tab === "calls" ? $("#calls-update-status") :
           tab === "waterfall" ? $("#waterfall-note") : $("#last-signalling-note");
         if (status) status.textContent = "Update failed · " + error.message;
       });
@@ -1000,43 +998,12 @@
     emptyNode.classList.toggle("hidden", filtered.length > 0);
   }
 
-  function frameIdentity(frame) {
-    if (!frame) return "";
-    return String(frame.id ?? [
-      frame.received_at, frame.frame_type, frame.message, frame.data
-    ].join("\u001f"));
-  }
-
   async function loadLatestSignalling() {
     const timeNode = $("#last-signalling-time");
     const noteNode = $("#last-signalling-note");
     timeNode.textContent = "CALLS ONLY";
     timeNode.removeAttribute("title");
     noteNode.textContent = teliveCollectorMessage("signalling");
-  }
-
-  async function loadFrames() {
-    if (state.framesLoading) return;
-    state.framesLoading = true;
-    const previousNewest = frameIdentity(state.frames[0]);
-    try {
-      state.frames = await api("/api/frames?limit=500");
-      renderFrames();
-
-      const newNewest = frameIdentity(state.frames[0]);
-      if (previousNewest && newNewest && previousNewest !== newNewest &&
-          $("#frame-autoscroll").checked) {
-        $("#frames-body").querySelector("tr:not(.date-divider)")
-          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-
-      const updateState = $("#frames-update-status");
-      if (updateState) {
-        updateState.textContent = "Updated " + new Date().toLocaleTimeString("en-GB");
-      }
-    } finally {
-      state.framesLoading = false;
-    }
   }
 
   function frameTimeParts(timestamp) {
@@ -1064,91 +1031,6 @@
       dateLabel,
       tooltip
     };
-  }
-
-  function renderFrames() {
-    const onlyEncrypted = $("#frame-encrypted").checked;
-    const type = $("#frame-filter").value;
-    const filtered = state.frames.filter(frame =>
-      (!onlyEncrypted || frame.encrypted) && (!type || frame.frame_type === type)
-    );
-    const types = [...new Set(state.frames.map(frame => frame.frame_type).filter(Boolean))];
-    const select = $("#frame-filter");
-    const old = select.value;
-    select.innerHTML = '<option value="">All types</option>' + types.map(value =>
-      '<option value="' + escapeHtml(value) + '">' + escapeHtml(value) + '</option>'
-    ).join("");
-    select.value = old;
-
-    let lastDateKey = "";
-    $("#frames-body").innerHTML = filtered.map(frame => {
-      const stamp = frameTimeParts(frame.received_at);
-      const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
-        ? '<tr class="date-divider"><td colspan="9">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
-        : "";
-      if (stamp.dateKey) lastDateKey = stamp.dateKey;
-      return dateDivider +
-        '<tr><td><time class="frame-time" datetime="' + escapeHtml(frame.received_at || "") +
-        '" title="' + escapeHtml(stamp.tooltip) + '" aria-label="' + escapeHtml(stamp.tooltip) + '">' +
-        escapeHtml(stamp.time) + '</time></td><td>' + escapeHtml(frame.frame_number || "—") +
-        '</td><td>' + escapeHtml(frame.frame_type || "—") + '</td><td>' + escapeHtml(frame.description || "—") +
-        '</td><td>' + escapeHtml(frame.message || "—") + '</td><td>' +
-        (frame.encrypted ? '<span class="badge red">Yes</span>' : "No") + '</td><td>' +
-        escapeHtml(frame.status || "—") + '</td><td>' + escapeHtml(frame.data || "—") + '</td><td>' +
-        escapeHtml(frame.country || "—") + '</td></tr>';
-    }).join("");
-    $("#frames-empty").classList.toggle("hidden", filtered.length > 0);
-  }
-
-  async function loadLog() {
-    const name = $("#log-select").value;
-    const lines = Number($("#log-lines").value);
-    const result = await api("/api/logs/" + encodeURIComponent(name) + "?lines=" + lines);
-    $("#log-content").textContent = result.missing ? "Log not found:\n" + result.path : (result.content || "(empty log)");
-  }
-
-  function formatBytes(bytes) {
-    if (!bytes) return "0 B";
-    const units = ["B", "KB", "MB", "GB"];
-    let value = bytes;
-    let unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit += 1;
-    }
-    return value.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
-  }
-
-  async function loadRetentionPreview() {
-    const days = Number($("#retention-days").value);
-    const result = await api("/api/logs/archives?days=" + days);
-    $("#retention-preview").textContent =
-      result.count + " archive(s) · " + formatBytes(result.bytes) + " eligible";
-    $("#purge-logs").disabled = !state.admin || result.count === 0;
-    return result;
-  }
-
-  async function purgeArchivedLogs() {
-    if (!state.admin) return;
-    try {
-      const preview = await loadRetentionPreview();
-      if (preview.count === 0) {
-        showToast("Tiada arkib lama untuk dipadam.");
-        return;
-      }
-      const days = Number($("#retention-days").value);
-      const message = "Padam " + preview.count + " fail arkib (" + formatBytes(preview.bytes) +
-        ") yang lebih lama daripada " + days + " hari? Fail log aktif tidak akan dipadam.";
-      if (!confirm(message)) return;
-      const result = await api("/api/logs/purge", {
-        method: "POST",
-        body: JSON.stringify({ days, confirm: true })
-      });
-      showToast("Dipadam " + result.deleted_count + " fail arkib. " + formatBytes(result.bytes_deleted) + " dibebaskan.");
-      await loadRetentionPreview();
-    } catch (error) {
-      showToast(error.message, true);
-    }
   }
 
   async function loadStatistics() {
@@ -1396,8 +1278,6 @@
       case "groups": await loadGroups(); break;
       case "users": await loadUsers(); break;
       case "calls": await loadGroups(); await loadCalls(); break;
-      case "frames": await loadFrames(); break;
-      case "logs": await loadLog(); await loadRetentionPreview(); break;
       case "statistics": await loadStatistics(); break;
       case "recordings": await loadRecordings(); break;
     }
@@ -1619,20 +1499,6 @@
     $("#call-group-filter").addEventListener("change", renderCalls);
     $("#call-type-filter").addEventListener("change", renderCalls);
     $("#refresh-calls").addEventListener("click", () => loadCalls().catch(error => showToast(error.message, true)));
-    $("#refresh-frames").addEventListener("click", () => loadFrames().catch(error => showToast(error.message, true)));
-    $("#frame-filter").addEventListener("change", renderFrames);
-    $("#frame-encrypted").addEventListener("change", renderFrames);
-    $("#frame-autoscroll").addEventListener("change", event => {
-      if (event.currentTarget.checked) {
-        $("#frames-body").querySelector("tr:not(.date-divider)")
-          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-    });
-    $("#refresh-log").addEventListener("click", () => loadLog().catch(error => showToast(error.message, true)));
-    $("#log-select").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
-    $("#log-lines").addEventListener("change", () => loadLog().catch(error => showToast(error.message, true)));
-    $("#retention-days").addEventListener("change", () => loadRetentionPreview().catch(error => showToast(error.message, true)));
-    $("#purge-logs").addEventListener("click", purgeArchivedLogs);
     $("#refresh-stats").addEventListener("click", () => loadStatistics().catch(error => showToast(error.message, true)));
     $("#recordings-body").addEventListener("click", event => {
       const button = event.target.closest("[data-recording-play]");

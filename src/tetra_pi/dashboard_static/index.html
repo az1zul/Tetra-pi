@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=recording-ui-11">
+  <link rel="stylesheet" href="/assets/app.css?v=dashboard-cleanup-14">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -53,11 +53,9 @@
       <nav class="tabbar" aria-label="Dashboard tabs" id="tabbar">
         <button class="tab active" data-tab="overview">◈ <span>Overview</span></button>
         <button class="tab" data-tab="waterfall">▥ <span>Waterfall</span></button>
-        <button class="tab" data-tab="frames">♟ <span>Decoded Frames</span></button>
         <button class="tab" data-tab="calls">☎ <span>Calls</span></button>
         <button class="tab" data-tab="groups">▦ <span>Groups</span></button>
         <button class="tab" data-tab="users">♙ <span>Users</span></button>
-        <button class="tab" data-tab="logs">▤ <span>Log</span></button>
         <button class="tab" data-tab="statistics">▥ <span>Statistics</span></button>
         <button class="tab" data-tab="recordings">♫ <span>Recordings</span></button>
       </nav>
@@ -202,25 +200,6 @@
         </div>
       </section>
 
-      <section id="tab-frames" class="tab-panel">
-        <div class="panel">
-          <div class="toolbar">
-            <div><h2>Decoded Frames</h2><p class="muted small">Frame and signalling event history · <span id="frames-update-status">Auto-refresh every 3 seconds while this tab is open</span></p></div>
-            <div class="toolbar-controls">
-              <select id="frame-filter"><option value="">All types</option></select>
-              <label class="check-label"><input id="frame-encrypted" type="checkbox"> Encrypted only</label>
-              <label class="check-label"><input id="frame-autoscroll" type="checkbox" checked> Auto-scroll</label>
-              <button class="quiet-button" id="refresh-frames">Refresh</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table><thead><tr><th>Time</th><th># Frame</th><th>Type</th><th>Description</th><th>Message</th><th>Encrypted</th><th>Status</th><th>Data</th><th>Country</th></tr></thead>
-            <tbody id="frames-body"></tbody></table>
-          </div>
-          <div id="frames-empty" class="empty-state">Frame mentah tidak disimpan. Pangkalan data hanya menyimpan rekod panggilan.</div>
-        </div>
-      </section>
-
       <section id="tab-calls" class="tab-panel">
         <div class="panel">
           <div class="toolbar">
@@ -326,38 +305,6 @@
         </div>
       </section>
 
-      <section id="tab-logs" class="tab-panel">
-        <div class="panel">
-          <div class="toolbar">
-            <div><h2>Log viewer</h2><p class="muted small">Service and decoder log files</p></div>
-            <div class="toolbar-controls">
-              <select id="log-select">
-                <option value="receiver">receiver.log</option><option value="telive">telive.log</option>
-                <option value="telive-console">telive-console.log</option><option value="audio">audio.log</option>
-                <option value="dashboard">dashboard.log</option>
-              </select>
-              <select id="log-lines"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select>
-              <button class="quiet-button" id="refresh-log">Refresh</button>
-            </div>
-          </div>
-          <pre id="log-content" class="log-view">Select a log file.</pre>
-        </div>
-        <div class="panel">
-          <div class="toolbar"><div><h2>Log retention</h2><p class="muted small">Padam arkib log lama sahaja. Fail log aktif tidak disentuh.</p></div></div>
-          <div class="retention-row">
-            <span>Auto retention</span><strong>3 days</strong><span class="muted small">Archived logs older than 3 days</span>
-          </div>
-          <div class="toolbar-controls retention-controls">
-            <label>Delete archived logs older than
-              <select id="retention-days"><option>1</option><option>2</option><option>3</option><option>7</option><option>30</option></select> days
-            </label>
-            <button id="purge-logs" class="danger">Delete archived logs</button>
-            <span id="retention-preview" class="muted small">Checking eligible archives…</span>
-          </div>
-          <p class="muted small">Hanya arkib yang melepasi umur pilihan akan dipadam. Fail log aktif tidak disentuh.</p>
-        </div>
-      </section>
-
       <section id="tab-statistics" class="tab-panel">
         <div class="panel">
           <div class="toolbar"><div><h2>Statistics</h2><p class="muted small">Counters based on stored dashboard records</p></div><button id="refresh-stats" class="quiet-button">Refresh</button></div>
@@ -385,6 +332,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=receiver-lock-13" defer></script>
+  <script src="/assets/app.js?v=dashboard-cleanup-14" defer></script>
 </body>
 </html>

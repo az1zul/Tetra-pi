@@ -31,7 +31,6 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from .log_retention import RETENTION_CHOICES, list_archived_logs, purge_archived_logs
 from .receiver_sync_log import get_receiver_sync_status
 from .timeslot_status import build_timeslot_snapshot
 
@@ -68,14 +67,6 @@ RECEIVER_SYNC_LOG = Path(os.environ.get(
 ))
 COOKIE_NAME = "tetra_pi_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
-
-_LOG_FILES = {
-    "receiver": DATA_DIR / "receiver.log",
-    "telive": DATA_DIR / "telive.log",
-    "telive-console": DATA_DIR / "telive-console.log",
-    "audio": DATA_DIR / "audio.log",
-    "dashboard": DATA_DIR / "dashboard.log",
-}
 
 app = FastAPI(title="Tetra-pi Dashboard", version="0.1.0")
 class LoginInput(BaseModel):
@@ -128,11 +119,6 @@ class TTTImportInput(BaseModel):
     mcc_text: str | None = None
     status_codes_text: str | None = None
     unknown_protocols_text: str | None = None
-
-
-class RetentionPurgeInput(BaseModel):
-    days: int
-    confirm: bool = False
 
 
 class WaterfallToggleInput(BaseModel):
@@ -693,12 +679,6 @@ def timeslot_status(request: Request) -> list[dict[str, Any]]:
     return build_timeslot_snapshot(calls(request, limit=16, active_only=True))
 
 
-@app.get("/api/frames")
-def frames(request: Request, limit: int = 300) -> list[dict[str, Any]]:
-    _require_login(request)
-    return []
-
-
 @app.get("/api/recordings")
 def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
     _require_login(request)
@@ -871,49 +851,3 @@ def play_recording(recording_id: int, request: Request) -> FileResponse:
         media_type="audio/mpeg",
         headers={"Content-Disposition": f'inline; filename="{path.name}"'},
     )
-
-
-@app.get("/api/logs/archives")
-def archived_log_preview(request: Request, days: int = 3) -> dict[str, Any]:
-    _require_login(request)
-    if days not in RETENTION_CHOICES:
-        raise HTTPException(status_code=422, detail=f"days mesti salah satu daripada {RETENTION_CHOICES}.")
-    candidates = list_archived_logs(days, data_dir=DATA_DIR)
-    return {
-        "days": days,
-        "count": len(candidates),
-        "bytes": sum(item.size_bytes for item in candidates),
-        "files": [item.name for item in candidates],
-    }
-
-
-@app.post("/api/logs/purge")
-def purge_logs(payload: RetentionPurgeInput, request: Request) -> dict[str, Any]:
-    _require_lan_admin(request)
-    if payload.days not in RETENTION_CHOICES:
-        raise HTTPException(status_code=422, detail=f"days mesti salah satu daripada {RETENTION_CHOICES}.")
-    if payload.confirm is not True:
-        raise HTTPException(status_code=400, detail="Pengesahan pemadaman diperlukan.")
-    return purge_archived_logs(payload.days, data_dir=DATA_DIR)
-
-
-@app.get("/api/logs/{log_name}")
-def read_log(log_name: str, request: Request, lines: int = 200) -> dict[str, Any]:
-    _require_login(request)
-    path = _LOG_FILES.get(log_name)
-    if path is None:
-        raise HTTPException(status_code=404, detail="Nama log tidak dikenali.")
-    lines = min(max(lines, 1), 1000)
-    if not path.is_file():
-        return {"name": log_name, "path": str(path), "content": "", "missing": True}
-    try:
-        max_bytes = 2 * 1024 * 1024
-        with path.open("rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            end = handle.tell()
-            handle.seek(max(0, end - max_bytes))
-            raw = handle.read(max_bytes)
-        content = raw.decode("utf-8", errors="replace").splitlines()[-lines:]
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Tidak dapat membaca log: {exc}") from exc
-    return {"name": log_name, "path": str(path), "content": "\n".join(content), "missing": False}
