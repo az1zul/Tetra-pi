@@ -726,6 +726,9 @@
     $("#group-count").textContent = state.groups.length;
     $("#user-count").textContent = state.users.length;
     $("#rec-count").textContent = state.groups.filter(group => group.rec).length;
+    const recordingArchive = data.recording_archive || {};
+    $("#overview-recording-count").textContent = recordingArchive.count ?? 0;
+    $("#overview-recording-size").textContent = formatMegabytes(recordingArchive.total_bytes ?? 0);
     await loadTimeslots();
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");

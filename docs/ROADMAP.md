@@ -22,7 +22,7 @@ hardware validation or an operational policy.
 
 ### Dashboard and data
 
-- [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs, including live lock/stale, downlink/uplink frequency and encryption telemetry.
+- [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs, including live lock/stale, downlink/uplink frequency, encryption telemetry, and a side-by-side service/database summary with recording count and archive size.
 - [x] Filtered hourly receiver lock telemetry for LOCKED, STALE, NO LOCK and UNKNOWN.
 - [x] Call lifecycle storage without retaining raw decoded frames.
 - [x] Recording playback, seeking, normalization and batch download/delete, with per-file/total size, custom older-than-days selection and a 10-file join limit.

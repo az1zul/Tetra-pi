@@ -428,6 +428,24 @@ def waterfall_stream(request: Request) -> StreamingResponse:
     )
 
 
+def _recording_storage_stats() -> dict[str, int]:
+    with sqlite3.connect(DB_PATH) as connection:
+        rows = connection.execute(
+            "SELECT file_path, size_bytes FROM recordings"
+        ).fetchall()
+    total_bytes = 0
+    missing = 0
+    for file_path, stored_size in rows:
+        path = Path(str(file_path)).resolve()
+        try:
+            path.relative_to(RECORDINGS_DIR)
+            total_bytes += path.stat().st_size
+        except (OSError, ValueError):
+            missing += 1
+            total_bytes += int(stored_size or 0)
+    return {"count": len(rows), "total_bytes": total_bytes, "missing_count": missing}
+
+
 @app.get("/api/overview")
 def overview(request: Request) -> dict[str, Any]:
     _require_login(request)
@@ -483,6 +501,7 @@ def overview(request: Request) -> dict[str, Any]:
         "groups": len(list_groups(DB_PATH)),
         "users": len(list_radio_users(DB_PATH)),
         "recording_groups": len(list_recording_gssis(DB_PATH)),
+        "recording_archive": _recording_storage_stats(),
         "mcc_entries": len(list_mcc_names(DB_PATH)),
         "database": str(DB_PATH),
     }
@@ -754,21 +773,7 @@ def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
 @app.get("/api/recordings/stats")
 def recording_stats(request: Request) -> dict[str, int]:
     _require_login(request)
-    with sqlite3.connect(DB_PATH) as connection:
-        rows = connection.execute(
-            "SELECT file_path, size_bytes FROM recordings"
-        ).fetchall()
-    total_bytes = 0
-    missing = 0
-    for file_path, stored_size in rows:
-        path = Path(str(file_path)).resolve()
-        try:
-            path.relative_to(RECORDINGS_DIR)
-            total_bytes += path.stat().st_size
-        except (OSError, ValueError):
-            missing += 1
-            total_bytes += int(stored_size or 0)
-    return {"count": len(rows), "total_bytes": total_bytes, "missing_count": missing}
+    return _recording_storage_stats()
 
 
 def _selected_recording_rows(ids: list[int]) -> list[sqlite3.Row]:

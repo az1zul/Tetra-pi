@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=recordings-tools-24">
+  <link rel="stylesheet" href="/assets/app.css?v=overview-layout-25">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -130,22 +130,14 @@
             <div class="panel-heading"><div><h2>Service health</h2><p class="muted small">Status komponen pemantauan</p></div><button id="refresh-overview" class="quiet-button">Refresh</button></div>
             <div id="service-list" class="service-list"><div class="empty-state compact">Loading service state…</div></div>
           </article>
-        </div>
-
-        <div class="overview-grid lower">
           <article class="panel">
-            <div class="panel-heading"><div><h2>Audio output</h2><p class="muted small">Local decoder and Icecast stream</p></div></div>
-            <div class="audio-state">
-              <div><span class="mini-label">LEFT / RIGHT</span><strong id="audio-mode">—</strong><small id="audio-note">Audio pipeline data belum disambungkan</small></div>
-              <div class="audio-wave">▂ ▅ ▃ ▇ ▄ ▆ ▂ ▅ ▃ ▇ ▄ ▆</div>
-            </div>
-          </article>
-          <article class="panel">
-            <div class="panel-heading"><div><h2>Identity database</h2><p class="muted small">TTT compatible local records</p></div></div>
-            <div class="mini-stats">
+            <div class="panel-heading"><div><h2>Identity database</h2><p class="muted small">TTT identities and recording archive</p></div></div>
+            <div class="mini-stats identity-stats">
               <div><strong id="group-count">0</strong><span>Groups</span></div>
               <div><strong id="user-count">0</strong><span>Users</span></div>
               <div><strong id="rec-count">0</strong><span>REC enabled</span></div>
+              <div><strong id="overview-recording-count">0</strong><span>Recordings</span></div>
+              <div class="archive-size"><strong id="overview-recording-size">0.00 MB</strong><span>Archive size</span></div>
             </div>
           </article>
         </div>
@@ -360,6 +352,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=recordings-tools-24" defer></script>
+  <script src="/assets/app.js?v=overview-layout-25" defer></script>
 </body>
 </html>
