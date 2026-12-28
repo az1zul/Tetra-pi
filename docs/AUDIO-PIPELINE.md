@@ -14,9 +14,7 @@ The bridge does not put Icecast credentials in command-line arguments. The sourc
 
 ## Format assumptions
 
-Telive's playback script invokes `cdecoder` followed by `sdecoder`, then `aplay -fS16_LE`. Its recording/encoding workflow uses SoX with `-r 8k -e signed -b 16` on the speech decoder output. The current implementation therefore accepts only 8 kHz mono PCM; it rejects other sample rates/channel counts rather than silently misplaying audio.
-
-This is based on upstream scripts and still needs verification with the actual built codec on the target Pi.
+Telive's playback script invokes `cdecoder` followed by `sdecoder`, then `aplay -fS16_LE`. Its recording/encoding workflow uses SoX with `-r 8k -e signed -b 16` on the speech decoder output. Each decoder therefore produces 8 kHz mono S16_LE PCM. In `single` mode the stream has one channel; in `stereo2` mode two decoded usages are interleaved as Left and Right stereo frames. Other sample rates are rejected.
 
 ## Example configuration
 
@@ -40,6 +38,7 @@ mount = "/tetra.mp3"
 username = "source"
 password_env = "TETRA_PI_ICECAST_PASSWORD"
 bitrate_kbps = 24
+gain_db = 6.0
 ffmpeg_path = "ffmpeg"
 reconnect_seconds = 5
 ```
@@ -52,12 +51,17 @@ sudo chmod 0640 /etc/tetra-pi/icecast.env
 sudo chown root:tetra-pi /etc/tetra-pi/icecast.env
 ```
 
+`gain_db` raises or lowers only the Icecast encoder input. Local ALSA output is
+not changed. Values from `-24` to `24` dB are accepted; the default is `+6 dB`.
+A peak limiter at approximately `-1 dBFS` follows the gain stage so loud TETRA
+bursts do not clip. Change the value and restart `tetra-pi.service` to apply it.
+
 ## Failure isolation
 
 - Local speaker and Icecast each have their own bounded queue and worker.
 - If an output falls behind, the oldest queued chunks are dropped rather than blocking decoder input.
 - Icecast reconnect attempts run independently; an Icecast outage should not stop local ALSA playback.
-- The bridge's FFmpeg/libshout integration has a local HTTP mock-server smoke test; it has not yet been tested against the actual Icecast service or Pi audio hardware.
+- The bridge's FFmpeg/libshout integration has both a local HTTP mock-server smoke test and production validation on the Raspberry Pi host.
 
 ## Legal and call-selection behaviour
 

@@ -51,6 +51,7 @@ class IcecastSettings:
     username: str = "source"
     password_env: str = "TETRA_PI_ICECAST_PASSWORD"
     bitrate_kbps: int = 24
+    gain_db: float = 6.0
     ffmpeg_path: str = "ffmpeg"
     libshout_path: str | None = None
     reconnect_seconds: float = 5.0
@@ -74,6 +75,18 @@ def _int(table: dict, key: str, default: int, low: int, high: int, section: str)
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise ConfigError(f"'{section}.{key}' mesti integer antara {low} hingga {high}.")
     return value
+
+
+def _float(
+    table: dict, key: str, default: float, low: float, high: float, section: str
+) -> float:
+    value = table.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"'{section}.{key}' mesti nombor.")
+    result = float(value)
+    if not low <= result <= high:
+        raise ConfigError(f"'{section}.{key}' mesti antara {low:g} hingga {high:g}.")
+    return result
 
 
 def _str(table: dict, key: str, default: str, section: str) -> str:
@@ -137,6 +150,7 @@ def load_bridge_settings(config_path: str | Path) -> BridgeSettings:
         username=_str(ice_raw, "username", "source", "icecast"),
         password_env=_str(ice_raw, "password_env", "TETRA_PI_ICECAST_PASSWORD", "icecast"),
         bitrate_kbps=_int(ice_raw, "bitrate_kbps", 24, 16, 320, "icecast"),
+        gain_db=_float(ice_raw, "gain_db", 6.0, -24.0, 24.0, "icecast"),
         ffmpeg_path=_str(ice_raw, "ffmpeg_path", "ffmpeg", "icecast"),
         libshout_path=libshout,
         reconnect_seconds=float(reconnect),
@@ -419,18 +433,24 @@ class IcecastSink:
         )
         if not executable:
             raise RuntimeError(f"ffmpeg tidak dijumpai: {self.settings.ffmpeg_path}")
-        command = [
-            executable, "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-f", "s16le", "-ar", str(self.audio.sample_rate), "-ac", str(self.audio.channels),
-            "-i", "pipe:0", "-vn", "-c:a", "libmp3lame",
-            "-b:a", f"{self.settings.bitrate_kbps}k", "-f", "mp3", "pipe:1",
-        ]
+        command = self._encoder_command(executable)
         self.process = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, bufsize=0,
         )
         self.input_thread.start()
         self.output_thread.start()
+
+    def _encoder_command(self, executable: str) -> list[str]:
+        return [
+            executable, "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-f", "s16le", "-ar", str(self.audio.sample_rate), "-ac", str(self.audio.channels),
+            "-i", "pipe:0", "-vn",
+            "-af", f"volume={self.settings.gain_db:.2f}dB,"
+                   "alimiter=limit=0.891251:level=false",
+            "-c:a", "libmp3lame",
+            "-b:a", f"{self.settings.bitrate_kbps}k", "-f", "mp3", "pipe:1",
+        ]
 
     def put(self, data: bytes) -> None:
         self.fanout.put(data)

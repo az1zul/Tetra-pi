@@ -37,6 +37,7 @@ class AudioBridgeTests(unittest.TestCase):
         self.assertTrue(settings.audio.local_enabled)
         self.assertFalse(settings.icecast.enabled)
         self.assertEqual(settings.audio.sample_rate, 8000)
+        self.assertEqual(settings.icecast.gain_db, 6.0)
 
     def test_audio_format_rejects_non_codec_sample_rate(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -76,6 +77,32 @@ class AudioBridgeTests(unittest.TestCase):
             with patch.dict(os.environ, {"TETRA_TEST_ICECAST_PASSWORD": "secret"}, clear=True):
                 settings = load_bridge_settings(config)
         self.assertTrue(settings.icecast.enabled)
+
+    def test_icecast_gain_is_configurable_and_followed_by_peak_limiter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.toml"
+            config.write_text(
+                '[audio]\nlocal_enabled = false\n[icecast]\nenabled = true\n'
+                'password_env = "TETRA_TEST_ICECAST_PASSWORD"\ngain_db = 9.5\n',
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"TETRA_TEST_ICECAST_PASSWORD": "secret"}, clear=True):
+                settings = load_bridge_settings(config)
+                sink = IcecastSink(settings.audio, settings.icecast)
+        self.assertEqual(settings.icecast.gain_db, 9.5)
+        command = sink._encoder_command("ffmpeg")
+        audio_filter = command[command.index("-af") + 1]
+        self.assertEqual(
+            audio_filter,
+            "volume=9.50dB,alimiter=limit=0.891251:level=false",
+        )
+
+    def test_icecast_gain_rejects_out_of_range_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.toml"
+            config.write_text("[icecast]\ngain_db = 25\n", encoding="utf-8")
+            with self.assertRaisesRegex(ConfigError, "gain_db"):
+                load_bridge_settings(config)
 
     def test_icecast_encoder_paces_burst_frames_in_real_time(self):
         class FakeStdin:
