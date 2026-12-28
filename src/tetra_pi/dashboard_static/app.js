@@ -666,8 +666,8 @@
       const syncStamp = formatLocalDateTime(receiverMonitor.last_sync_at);
       const parts = syncStamp.split(", ");
       $("#lock-note").textContent = "Last sync " + parts[0] + (parts[1] ? "," : "") +
-        (parts[1] ? "\n" + parts[1] : "") +
-        "\nage " + (receiverMonitor.sync_age_seconds ?? "—") + "s";
+        (parts[1] ? "\n" + parts[1] + " - age " + (receiverMonitor.sync_age_seconds ?? "—") + "s"
+          : " - age " + (receiverMonitor.sync_age_seconds ?? "—") + "s");
     } else if (receiverMonitor.source_log_available === false) {
       $("#lock-note").textContent = "Menunggu receiver-sync.log daripada pipeline tetra-rx.";
     } else {
