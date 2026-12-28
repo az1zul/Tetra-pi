@@ -692,16 +692,14 @@
       ? frequencyNote.join(" · ") : "Waiting for NETINFO1 frequency context";
 
     const latestCall = radioContext.latest_call;
-    let encryptionStatus = "UNKNOWN";
-    let encryptionDot = "grey";
-    let encryptionNote = "No call metadata recorded yet";
+    const encryptionStatus = network.air_encryption || "UNKNOWN";
+    const encryptionDot = encryptionStatus === "ENCRYPTED" ? "red" :
+      encryptionStatus === "CLEAR" ? "green" : "grey";
+    let encryptionNote = "Network air-encryption flag from NETINFO1";
     if (latestCall) {
-      const encrypted = Boolean(latestCall.encrypted);
-      encryptionStatus = encrypted ? "ENCRYPTED" : "CLEAR";
-      encryptionDot = encrypted ? "red" : "green";
       const callTime = formatLocalDateTime(latestCall.ended_at || latestCall.started_at);
-      const networkFlag = network.air_encryption || "UNKNOWN";
-      encryptionNote = "Latest call " + callTime + " · network flag " + networkFlag;
+      const callEncryption = latestCall.encrypted ? "ENCRYPTED" : "CLEAR";
+      encryptionNote = "Network flag · latest call " + callEncryption + " at " + callTime;
     }
     $("#encryption-status").textContent = encryptionStatus;
     $("#encryption-status").previousElementSibling.className = "status-dot " + encryptionDot;
