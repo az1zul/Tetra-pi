@@ -7,6 +7,7 @@ import socket
 import struct
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -75,6 +76,52 @@ class AudioBridgeTests(unittest.TestCase):
             with patch.dict(os.environ, {"TETRA_TEST_ICECAST_PASSWORD": "secret"}, clear=True):
                 settings = load_bridge_settings(config)
         self.assertTrue(settings.icecast.enabled)
+
+    def test_icecast_encoder_paces_burst_frames_in_real_time(self):
+        class FakeStdin:
+            def __init__(self):
+                self.writes = []
+                self.closed = False
+
+            def write(self, data):
+                self.writes.append((time.monotonic(), bytes(data)))
+                return len(data)
+
+            def close(self):
+                self.closed = True
+
+        class FakeProcess:
+            def __init__(self):
+                self.stdin = FakeStdin()
+
+        audio = AudioSettings(
+            local_enabled=False, sample_rate=8000, channels=2, queue_chunks=8
+        )
+        icecast = IcecastSettings(
+            enabled=True, host="127.0.0.1", port=8000, mount="/unit-test.mp3",
+            bitrate_kbps=24, reconnect_seconds=1,
+        )
+        with patch.dict(os.environ, {"TETRA_PI_ICECAST_PASSWORD": "test-secret"}):
+            sink = IcecastSink(audio, icecast)
+        fake_process = FakeProcess()
+        sink.process = fake_process
+        frames = [bytes([index]) * 640 for index in range(5)]
+        for frame in frames:
+            sink.fanout.queue.put_nowait(frame)
+        sink.fanout.close()
+
+        worker = threading.Thread(target=sink._feed_encoder)
+        worker.start()
+        worker.join(timeout=2)
+
+        self.assertFalse(worker.is_alive(), "paced encoder feed did not stop")
+        writes = fake_process.stdin.writes
+        self.assertEqual([data for _, data in writes], frames)
+        self.assertTrue(fake_process.stdin.closed)
+        # Five queued frames must span four 20 ms output intervals, rather than
+        # being written to FFmpeg immediately as one burst.
+        span = writes[-1][0] - writes[0][0]
+        self.assertGreaterEqual(span, 0.065)
 
     @unittest.skipUnless(ctypes.util.find_library("shout") and shutil.which("ffmpeg"), "requires libshout and ffmpeg")
     def test_ffmpeg_to_libshout_http_source_smoke_test(self):

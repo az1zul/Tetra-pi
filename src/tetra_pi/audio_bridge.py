@@ -442,19 +442,47 @@ class IcecastSink:
         # two bytes per sample. Silence is injected only into the Icecast
         # encoder queue and never reaches the local ALSA output.
         frame_samples = max(1, self.audio.sample_rate // 50)
-        silence_frame = bytes(frame_samples * self.audio.channels * 2)
+        frame_bytes = frame_samples * self.audio.channels * 2
+        frame_interval = frame_samples / self.audio.sample_rate
+        silence_frame = bytes(frame_bytes)
+        pending = bytearray()
+        stopping = False
+        next_frame_at = time.monotonic()
         while True:
-            try:
-                item = self.fanout.queue.get(timeout=0.02)
-            except queue.Empty:
-                item = silence_frame
-            if item is _STOP:
+            # Telive delivers TRA frames in bursts. Drain the queue without
+            # blocking, then emit at most one PCM frame on each real-time tick
+            # so FFmpeg sees the same steady cadence as the TETRA air interface.
+            while not stopping and len(pending) < frame_bytes:
+                try:
+                    item = self.fanout.queue.get_nowait()
+                except queue.Empty:
+                    break
+                if item is _STOP:
+                    stopping = True
+                    break
+                pending.extend(item)
+
+            if stopping and len(pending) < frame_bytes:
                 break
+            if len(pending) >= frame_bytes:
+                frame = bytes(pending[:frame_bytes])
+                del pending[:frame_bytes]
+            else:
+                frame = silence_frame
             try:
-                self.process.stdin.write(item)
+                self.process.stdin.write(frame)
             except (BrokenPipeError, OSError) as exc:
                 LOG.error("Input FFmpeg terhenti: %s", exc)
                 break
+
+            next_frame_at += frame_interval
+            delay = next_frame_at - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            else:
+                # Do not catch up a late tick by writing queued audio in a
+                # burst; doing so recreates the choppiness this pacing avoids.
+                next_frame_at = time.monotonic()
         try:
             self.process.stdin.close()
         except OSError:
