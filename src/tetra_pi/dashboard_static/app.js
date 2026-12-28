@@ -6,7 +6,7 @@
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     selectedRecordingIds: new Set(),
-    recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
+    recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null, editingGroupInline: false,
     groupSort: { key: "gssi", direction: "asc" },
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
@@ -710,6 +710,29 @@
       : "No visible groups";
   }
 
+  function sameGroupIdentity(left, right) {
+    return Boolean(left && right &&
+      left.gssi === right.gssi && left.mcc === right.mcc && left.mnc === right.mnc);
+  }
+
+  function renderInlineGroupEditor(group) {
+    const priorityOptions = Array.from({ length: 10 }, (_, value) =>
+      '<option value="' + value + '"' + (Number(group.priority) === value ? " selected" : "") + '>' + value + '</option>'
+    ).join("");
+    return '<tr class="inline-editor-row group-inline-editor-row"><td colspan="9"><div class="inline-editor">' +
+      '<div class="inline-editor-heading"><strong>Edit GSSI ' + escapeHtml(group.gssi) +
+      '</strong><button type="button" class="quiet-button" data-action="cancel-group-edit">Cancel</button></div>' +
+      '<form class="form-grid group-inline-form" data-inline-group-form>' +
+      '<label>GSSI<input name="gssi" required inputmode="numeric" value="' + escapeHtml(group.gssi) + '"></label>' +
+      '<label>MCC<input name="mcc" required inputmode="numeric" value="' + escapeHtml(group.mcc) + '"></label>' +
+      '<label>MNC<input name="mnc" required inputmode="numeric" value="' + escapeHtml(group.mnc) + '"></label>' +
+      '<label>Alias<input name="label" maxlength="30" value="' + escapeHtml(group.label || "") + '"></label>' +
+      '<label title="TTT metadata 0-9; not used by the audio mixer">Priority<select name="priority">' + priorityOptions + '</select></label>' +
+      '<label class="check-label form-check"><input name="lockout_skip" type="checkbox"' + (group.lockout_skip ? " checked" : "") + '> Lockout skip</label>' +
+      '<div class="form-actions"><button type="submit" class="primary">Save changes</button>' +
+      '<span class="muted small" data-group-form-message></span></div></form></div></td></tr>';
+  }
+
   function renderGroups() {
     const filtered = visibleGroups();
     document.querySelectorAll("#groups-table .sort-button").forEach(button => {
@@ -722,8 +745,8 @@
     const disabled = state.admin ? "" : "disabled ";
     const groupKey = group => 'data-gssi="' + escapeHtml(group.gssi) + '" data-mcc="' +
       escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '"';
-    $("#groups-body").innerHTML = filtered.map(group =>
-      '<tr><td><div class="gssi-cell"><span class="id-cell">' + escapeHtml(group.gssi) + '</span>' +
+    $("#groups-body").innerHTML = filtered.map(group => {
+      const row = '<tr><td><div class="gssi-cell"><span class="id-cell">' + escapeHtml(group.gssi) + '</span>' +
       (group.is_new ? '<span class="badge new">NEW</span>' : '') + '</div></td>' +
       '<td title="' + escapeHtml(group.last_seen || "Never observed") + '">' + escapeHtml(formatGroupLastSeen(group.last_seen)) + '</td>' +
       '<td><input class="rec-check" type="checkbox" data-action="rec" data-gssi="' + escapeHtml(group.gssi) + '" ' +
@@ -738,8 +761,10 @@
       '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '">Edit</button>' +
       '<button class="small-action" data-action="delete-group" data-gssi="' + escapeHtml(group.gssi) +
       '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '" ' +
-      (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>'
-    ).join("");
+      (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>';
+      return row + (state.editingGroupInline && sameGroupIdentity(state.editingGroup, group)
+        ? renderInlineGroupEditor(group) : "");
+    }).join("");
     updateGroupRecAll(filtered);
     $("#groups-empty").classList.toggle("hidden", filtered.length > 0);
     $("#groups-empty").textContent = state.groups.length ? "Tiada group untuk filter ini." : "Belum ada group. Import TETRA_GSSI.txt atau tambah TG baharu.";
@@ -747,26 +772,48 @@
 
   function openGroupEditor(group = null) {
     if (!state.admin) return showToast("Edit hanya dibenarkan melalui LAN.", true);
-    state.editingGroup = group ? { ...group } : null;
+    if (group) {
+      state.editingGroup = { ...group };
+      state.editingGroupInline = true;
+      $("#group-editor").classList.add("hidden");
+      renderGroups();
+      const inlineForm = $("#groups-body [data-inline-group-form]");
+      inlineForm?.closest("tr")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      inlineForm?.elements.label.focus();
+      return;
+    }
+
+    state.editingGroup = null;
+    state.editingGroupInline = false;
+    renderGroups();
     const form = $("#group-form");
     form.reset();
-    form.elements.mcc.value = group?.mcc || "502";
-    form.elements.mnc.value = group?.mnc || "321";
-    form.elements.gssi.value = group?.gssi || "";
-    form.elements.label.value = group?.label || "";
-    form.elements.priority.value = String(group?.priority ?? 0);
-    form.elements.lockout_skip.checked = Boolean(group?.lockout_skip);
+    form.elements.mcc.value = "502";
+    form.elements.mnc.value = "321";
+    form.elements.gssi.value = "";
+    form.elements.label.value = "";
+    form.elements.priority.value = "0";
+    form.elements.lockout_skip.checked = false;
     form.elements.gssi.readOnly = false;
-    $("#group-editor-title").textContent = group ? "Edit GSSI " + group.gssi : "Add group";
+    $("#group-editor-title").textContent = "Add group";
     $("#group-form-message").textContent = "";
     $("#group-editor").classList.remove("hidden");
     $("#group-editor").scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  function cancelGroupEdit() {
+    state.editingGroup = null;
+    state.editingGroupInline = false;
+    renderGroups();
+  }
+
   async function saveGroup(event) {
     event.preventDefault();
     if (!state.admin) return;
-    const form = event.currentTarget;
+    const form = event.target.closest("form");
+    if (!form) return;
+    const inline = form.matches("[data-inline-group-form]");
+    const formMessage = form.querySelector("[data-group-form-message]") || $("#group-form-message");
     const payload = {
       gssi: form.elements.gssi.value.trim(), mcc: form.elements.mcc.value.trim(),
       mnc: form.elements.mnc.value.trim(), label: form.elements.label.value.trim(),
@@ -787,12 +834,15 @@
         });
       }
       state.editingGroup = null;
-      $("#group-form-message").textContent = "Saved.";
+      state.editingGroupInline = false;
       showToast("Group saved.");
       await loadGroups();
-      setTimeout(() => $("#group-editor").classList.add("hidden"), 350);
+      if (!inline) {
+        $("#group-form-message").textContent = "Saved.";
+        setTimeout(() => $("#group-editor").classList.add("hidden"), 350);
+      }
     } catch (error) {
-      $("#group-form-message").textContent = error.message;
+      formMessage.textContent = error.message;
       showToast(error.message, true);
     }
   }
@@ -1584,9 +1634,16 @@
     $("#groups-body").addEventListener("click", event => {
       const button = event.target.closest("[data-action]");
       if (!button) return;
+      if (button.dataset.action === "cancel-group-edit") {
+        cancelGroupEdit();
+        return;
+      }
       const group = state.groups.find(item => item.gssi === button.dataset.gssi && item.mcc === button.dataset.mcc && item.mnc === button.dataset.mnc);
       if (button.dataset.action === "edit-group") openGroupEditor(group);
       if (button.dataset.action === "delete-group") removeGroup(button);
+    });
+    $("#groups-body").addEventListener("submit", event => {
+      if (event.target.matches("[data-inline-group-form]")) saveGroup(event);
     });
     $("#groups-body").addEventListener("change", event => {
       const control = event.target.closest("[data-action]");

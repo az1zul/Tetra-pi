@@ -310,6 +310,7 @@ tbody tr:last-child td { border-bottom:0; }
   font-size:11px;
 }
 .user-inline-form { margin:0; }
+.group-inline-form { margin:0; }
 .user-inline-form input { min-width:0; }
 .form-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
 .form-grid label, .import-grid label { display:flex; flex-direction:column; gap:7px; color:#9eabc2; font-size:10px; }
