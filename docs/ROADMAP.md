@@ -25,7 +25,7 @@ hardware validation or an operational policy.
 
 - [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs.
 - [x] Waterfall tab shows live TETRA lock/stale state from filtered receiver telemetry.
-- [x] Overview shows local MYT lock timestamps and an enlarged clock, locked downlink/uplink MHz, network air-encryption state with latest-call context, and uppercase service states.
+- [x] Overview shows a three-line local MYT lock timestamp and age, an enlarged clock, locked downlink/uplink MHz, network air-encryption state with latest-call context, and uppercase service states.
 - [x] Filtered hourly receiver lock telemetry for LOCKED, STALE, NO LOCK and UNKNOWN.
 - [x] Call lifecycle storage without retaining raw decoded frames.
 - [x] Recording playback, seeking, normalization and batch download/join/delete.

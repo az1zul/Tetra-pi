@@ -663,8 +663,11 @@
         (receiverMonitor.event_age_seconds != null
           ? " · age " + receiverMonitor.event_age_seconds + "s" : "");
     } else if (receiverMonitor.last_sync_at) {
-      $("#lock-note").textContent = "Last sync " + formatLocalDateTime(receiverMonitor.last_sync_at) +
-        " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s";
+      const syncStamp = formatLocalDateTime(receiverMonitor.last_sync_at);
+      const parts = syncStamp.split(", ");
+      $("#lock-note").textContent = "Last sync " + parts[0] + (parts[1] ? "," : "") +
+        (parts[1] ? "\n" + parts[1] : "") +
+        "\nage " + (receiverMonitor.sync_age_seconds ?? "—") + "s";
     } else if (receiverMonitor.source_log_available === false) {
       $("#lock-note").textContent = "Menunggu receiver-sync.log daripada pipeline tetra-rx.";
     } else {
