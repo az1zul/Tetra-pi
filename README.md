@@ -88,7 +88,7 @@ tetra-pi daemon   # used by systemd
 
 The receive path is `tetra-rtlsdr | tetra-rx`. The decoder sends signalling to Telive over UDP. Telive passes ACELP voice frames to the replacement `tplay` command, which decodes them to PCM and routes audio to ALSA and, optionally, Icecast.
 
-See [installation](docs/INSTALLATION.md), [dashboard memory protection](docs/MEMORY-LIMITS.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), and [roadmap](docs/ROADMAP.md).
+See [installation](docs/INSTALLATION.md), [production reinstall manual](docs/REINSTALL-PRODUCTION.md), [dashboard memory protection](docs/MEMORY-LIMITS.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), and [roadmap](docs/ROADMAP.md).
 
 ## Legal and licensing
 
