@@ -459,7 +459,9 @@ def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
             context_id INTEGER PRIMARY KEY CHECK(context_id=1),
             mcc TEXT,
             mnc TEXT,
-            downlink_frequency INTEGER
+            downlink_frequency INTEGER,
+            uplink_frequency INTEGER,
+            encryption_option INTEGER
         );
         INSERT OR IGNORE INTO telive_network_context(context_id) VALUES (1);
         CREATE TABLE IF NOT EXISTS telive_recent_releases (
@@ -468,6 +470,20 @@ def _ensure_collector_tables(connection: sqlite3.Connection) -> None:
         );
         """
     )
+    columns = {
+        row[1] for row in connection.execute(
+            "PRAGMA table_info(telive_network_context)"
+        ).fetchall()
+    }
+    for column, column_type in (
+        ("downlink_frequency", "INTEGER"),
+        ("uplink_frequency", "INTEGER"),
+        ("encryption_option", "INTEGER"),
+    ):
+        if column not in columns:
+            connection.execute(
+                f"ALTER TABLE telive_network_context ADD COLUMN {column} {column_type}"
+            )
 
 
 class TeliveLogCollector:
@@ -556,7 +572,9 @@ class TeliveLogCollector:
                                 """
                                 UPDATE telive_network_context SET
                                     mcc=COALESCE(?, mcc), mnc=COALESCE(?, mnc),
-                                    downlink_frequency=COALESCE(?, downlink_frequency)
+                                    downlink_frequency=COALESCE(?, downlink_frequency),
+                                    uplink_frequency=COALESCE(?, uplink_frequency),
+                                    encryption_option=COALESCE(?, encryption_option)
                                 WHERE context_id=1
                                 """,
                                 (
@@ -564,6 +582,10 @@ class TeliveLogCollector:
                                     _network_code_decimal(event.fields.get("MNC")),
                                     int(event.fields["DLF"])
                                     if event.fields.get("DLF", "").isdigit() else None,
+                                    int(event.fields["ULF"])
+                                    if event.fields.get("ULF", "").isdigit() else None,
+                                    int(event.fields["CRYPT"])
+                                    if event.fields.get("CRYPT", "").isdigit() else None,
                                 ),
                             )
                         elif event.function in {"FREQINFO1", "FREQINFO2"}:

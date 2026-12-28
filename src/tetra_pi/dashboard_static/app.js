@@ -22,6 +22,28 @@
     })[char]);
   }
 
+  const localDateTimeFormat = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kuala_Lumpur",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h12"
+  });
+
+  function formatLocalDateTime(value) {
+    const date = new Date(value || "");
+    if (!value || Number.isNaN(date.getTime())) return "—";
+    const parts = Object.fromEntries(
+      localDateTimeFormat.formatToParts(date).map(part => [part.type, part.value])
+    );
+    return parts.day + " " + parts.month + " " + parts.year + ", " +
+      String(Number(parts.hour)).padStart(2, "0") + ":" + parts.minute + ":" +
+      parts.second + " " + String(parts.dayPeriod || "").toLowerCase() + " MYT";
+  }
+
   function showToast(message, isError = false) {
     const toast = $("#toast");
     toast.textContent = message;
@@ -320,9 +342,9 @@
     let detail = "TETRA synchronization state from receiver-sync.log";
     if (receiver.last_event === "lost") {
       detail = "Receiver melaporkan sync hilang " +
-        (receiver.last_lost_at || receiver.last_event_at || "—");
+        formatLocalDateTime(receiver.last_lost_at || receiver.last_event_at);
     } else if (receiver.last_sync_at) {
-      detail = "Last sync " + receiver.last_sync_at +
+      detail = "Last sync " + formatLocalDateTime(receiver.last_sync_at) +
         " · age " + (receiver.sync_age_seconds ?? "—") + "s";
     } else if (receiver.source_log_available === false) {
       detail = "receiver-sync.log belum tersedia";
@@ -472,12 +494,11 @@
       if (!state.authenticated || state.activeTab !== tab) return;
       const task = tab === "calls" ? loadCalls() :
         tab === "waterfall" ? loadWaterfallStatus() :
-        tab === "overview" ? Promise.all([loadLatestSignalling(), loadTimeslots()]) :
-        loadLatestSignalling();
+        Promise.all([refreshOverviewTelemetry(), loadTimeslots()]);
       task.catch(error => {
         if (!state.authenticated) return;
         const status = tab === "calls" ? $("#calls-update-status") :
-          tab === "waterfall" ? $("#waterfall-note") : $("#last-signalling-note");
+          tab === "waterfall" ? $("#waterfall-note") : $("#lock-note");
         if (status) status.textContent = "Update failed · " + error.message;
       });
     }, interval);
@@ -626,19 +647,11 @@
     }
   }
 
-  async function loadOverview() {
-    const data = await api("/api/overview");
-    state.overview = data;
-    state.groups = await api("/api/groups");
-    state.users = await api("/api/users");
-    state.mccNames = await api("/api/mcc");
-    $("#group-count").textContent = state.groups.length;
-    $("#user-count").textContent = state.users.length;
-    $("#rec-count").textContent = state.groups.filter(group => group.rec).length;
+  function renderOverviewTelemetry(data) {
     const receiver = String(data.services?.["tetra-pi.service"] || "").toLowerCase();
     const icecast = String(data.services?.["icecast25.service"] || "").toLowerCase();
-    $("#receiver-status").textContent = data.services?.["tetra-pi.service"] || "UNKNOWN";
-    $("#icecast-status").textContent = data.services?.["icecast25.service"] || "UNKNOWN";
+    $("#receiver-status").textContent = String(data.services?.["tetra-pi.service"] || "UNKNOWN").toUpperCase();
+    $("#icecast-status").textContent = String(data.services?.["icecast25.service"] || "UNKNOWN").toUpperCase();
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
     const receiverMonitor = data.receiver || {};
@@ -646,11 +659,11 @@
     $("#lock-status").textContent = lockStatus;
     if (receiverMonitor.last_event === "lost") {
       $("#lock-note").textContent = "Receiver melaporkan sync hilang " +
-        (receiverMonitor.last_lost_at || receiverMonitor.last_event_at || "—") +
+        formatLocalDateTime(receiverMonitor.last_lost_at || receiverMonitor.last_event_at) +
         (receiverMonitor.event_age_seconds != null
           ? " · age " + receiverMonitor.event_age_seconds + "s" : "");
     } else if (receiverMonitor.last_sync_at) {
-      $("#lock-note").textContent = "Last sync " + receiverMonitor.last_sync_at +
+      $("#lock-note").textContent = "Last sync " + formatLocalDateTime(receiverMonitor.last_sync_at) +
         " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s";
     } else if (receiverMonitor.source_log_available === false) {
       $("#lock-note").textContent = "Menunggu receiver-sync.log daripada pipeline tetra-rx.";
@@ -659,7 +672,58 @@
     }
     $("#lock-status").previousElementSibling.className = "status-dot " +
       (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");
-    await Promise.all([loadLatestSignalling(), loadTimeslots()]);
+
+    const radioContext = data.radio_context || {};
+    const network = radioContext.network || {};
+    const mhz = value => {
+      const numeric = Number(value);
+      return value !== null && value !== undefined && Number.isFinite(numeric) && numeric > 0
+        ? (numeric / 1e6).toFixed(6) + " MHz" : "— MHz";
+    };
+    $("#overview-downlink").textContent = mhz(network.downlink_frequency);
+    $("#overview-uplink").textContent = mhz(network.uplink_frequency);
+    const frequencyNote = [];
+    if (network.mcc) frequencyNote.push("MCC " + network.mcc);
+    if (network.mnc) frequencyNote.push("MNC " + network.mnc);
+    if (network.air_encryption && network.air_encryption !== "UNKNOWN") {
+      frequencyNote.push("network flag " + network.air_encryption);
+    }
+    $("#frequency-note").textContent = frequencyNote.length
+      ? frequencyNote.join(" · ") : "Waiting for NETINFO1 frequency context";
+
+    const latestCall = radioContext.latest_call;
+    let encryptionStatus = "UNKNOWN";
+    let encryptionDot = "grey";
+    let encryptionNote = "No call metadata recorded yet";
+    if (latestCall) {
+      const encrypted = Boolean(latestCall.encrypted);
+      encryptionStatus = encrypted ? "ENCRYPTED" : "CLEAR";
+      encryptionDot = encrypted ? "red" : "green";
+      const callTime = formatLocalDateTime(latestCall.ended_at || latestCall.started_at);
+      const networkFlag = network.air_encryption || "UNKNOWN";
+      encryptionNote = "Latest call " + callTime + " · network flag " + networkFlag;
+    }
+    $("#encryption-status").textContent = encryptionStatus;
+    $("#encryption-status").previousElementSibling.className = "status-dot " + encryptionDot;
+    $("#encryption-note").textContent = encryptionNote;
+  }
+
+  async function refreshOverviewTelemetry() {
+    const data = await api("/api/overview");
+    state.overview = data;
+    renderOverviewTelemetry(data);
+    return data;
+  }
+
+  async function loadOverview() {
+    const data = await refreshOverviewTelemetry();
+    state.groups = await api("/api/groups");
+    state.users = await api("/api/users");
+    state.mccNames = await api("/api/mcc");
+    $("#group-count").textContent = state.groups.length;
+    $("#user-count").textContent = state.users.length;
+    $("#rec-count").textContent = state.groups.filter(group => group.rec).length;
+    await loadTimeslots();
     renderServices({ ...(data.services || {}), ...(data.processes || {}) });
     setConnection(true, "Backend connected");
     updateCallFilters();
@@ -1201,14 +1265,6 @@
         : teliveCollectorMessage("calls");
     }
     emptyNode.classList.toggle("hidden", filtered.length > 0);
-  }
-
-  async function loadLatestSignalling() {
-    const timeNode = $("#last-signalling-time");
-    const noteNode = $("#last-signalling-note");
-    timeNode.textContent = "CALLS ONLY";
-    timeNode.removeAttribute("title");
-    noteNode.textContent = teliveCollectorMessage("signalling");
   }
 
   function frameTimeParts(timestamp) {

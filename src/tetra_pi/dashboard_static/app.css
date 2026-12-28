@@ -61,7 +61,7 @@ button { cursor:pointer; }
 .tab-panel { display:none; animation:fade .18s ease; }
 .tab-panel.active { display:block; }
 @keyframes fade { from {opacity:.5; transform:translateY(3px)} to {opacity:1; transform:translateY(0)} }
-.status-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; margin-bottom:14px; }
+.status-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:13px; margin-bottom:14px; }
 .status-card, .panel {
   background:linear-gradient(180deg,rgba(20,24,36,.98),rgba(15,18,28,.98));
   border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow);
@@ -76,6 +76,10 @@ button { cursor:pointer; }
 .status-dot.amber { background:var(--amber); }
 .status-dot.grey { background:#718096; }
 .card-note { font-size:10px; color:var(--muted); }
+.frequency-pair { display:grid; gap:5px; margin:10px 0 8px; }
+.frequency-pair > div { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.frequency-pair span { color:#8798b3; font-size:8px; font-weight:850; letter-spacing:.1em; }
+.frequency-pair strong { color:#dce8fc; font:800 13px ui-monospace,SFMono-Regular,Consolas,monospace; white-space:nowrap; }
 .overview-grid { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(300px,.85fr); gap:14px; margin-bottom:14px; }
 .overview-grid.lower { grid-template-columns:1fr 1fr; }
 .timeslot-panel { margin-bottom:14px; }
@@ -343,6 +347,9 @@ tbody tr:last-child td { border-bottom:0; }
 .error-text { color:#ff8796; min-height:17px; font-size:10px; margin:10px 0 0; }
 .toast { position:fixed; bottom:20px; right:20px; z-index:99; background:#1a2435; border:1px solid #405575; border-radius:8px; padding:11px 15px; color:#e5edfb; font-size:11px; box-shadow:var(--shadow); opacity:0; transform:translateY(8px); pointer-events:none; transition:.2s; max-width:min(400px,calc(100vw - 40px)); }
 .toast.show { opacity:1; transform:translateY(0); }
+@media (max-width:1300px) {
+  .status-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
 @media (max-width:1000px) {
   .status-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .timeslot-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }

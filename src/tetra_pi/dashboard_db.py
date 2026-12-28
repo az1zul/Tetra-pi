@@ -119,6 +119,15 @@ CREATE TABLE IF NOT EXISTS calls (
 CREATE INDEX IF NOT EXISTS idx_calls_started_at ON calls(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_calls_gssi ON calls(gssi);
 
+CREATE TABLE IF NOT EXISTS telive_network_context (
+    context_id INTEGER PRIMARY KEY CHECK(context_id=1),
+    mcc TEXT,
+    mnc TEXT,
+    downlink_frequency INTEGER,
+    uplink_frequency INTEGER,
+    encryption_option INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS recordings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     call_id INTEGER,
@@ -180,6 +189,23 @@ def initialize_database(
             ):
                 if column not in group_columns:
                     connection.execute(f"ALTER TABLE groups ADD COLUMN {column} {column_type}")
+            connection.execute(
+                "INSERT OR IGNORE INTO telive_network_context(context_id) VALUES (1)"
+            )
+            context_columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(telive_network_context)"
+                ).fetchall()
+            }
+            for column, column_type in (
+                ("downlink_frequency", "INTEGER"),
+                ("uplink_frequency", "INTEGER"),
+                ("encryption_option", "INTEGER"),
+            ):
+                if column not in context_columns:
+                    connection.execute(
+                        f"ALTER TABLE telive_network_context ADD COLUMN {column} {column_type}"
+                    )
             # Existing installations have historical calls but never populated
             # groups.last_seen. Recover the newest known observation once.
             connection.execute(
@@ -228,6 +254,32 @@ def list_groups(database: str | Path) -> list[dict[str, Any]]:
             )
             groups.append(group)
         return groups
+
+
+def get_radio_context(database: str | Path) -> dict[str, Any]:
+    """Return latest Telive network context and the newest call encryption state."""
+    with closing(_connect(database)) as connection:
+        context = connection.execute(
+            """
+            SELECT mcc, mnc, downlink_frequency, uplink_frequency, encryption_option
+            FROM telive_network_context WHERE context_id=1
+            """
+        ).fetchone()
+        latest = connection.execute(
+            """
+            SELECT started_at, ended_at, state, gssi, encrypted
+            FROM calls ORDER BY started_at DESC, id DESC LIMIT 1
+            """
+        ).fetchone()
+    network = dict(context) if context is not None else {}
+    option = network.get("encryption_option")
+    network["air_encryption"] = (
+        "ENCRYPTED" if option == 2 else "CLEAR" if option == 1 else "UNKNOWN"
+    )
+    latest_call = dict(latest) if latest is not None else None
+    if latest_call is not None:
+        latest_call["encrypted"] = bool(latest_call["encrypted"])
+    return {"network": network, "latest_call": latest_call}
 
 
 def upsert_group(

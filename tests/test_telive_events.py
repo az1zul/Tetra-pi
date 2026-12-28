@@ -20,7 +20,7 @@ class CallOnlyCollectorTests(unittest.TestCase):
                 database, gssi="90611", mcc="502", mnc="321", label="Test group"
             )
             log.write_text(
-                "20261227 00:18:10 FUNC: NETINFO1 RX:1 MCC:01f6 MNC:0141 DLF:428118750\n"
+                "20261227 00:18:10 FUNC: NETINFO1 RX:1 MCC:01f6 MNC:0141 DLF:428118750 ULF:418118750 CRYPT:2\n"
                 "20261227 00:18:16 FUNC: DSETUPDEC RX:1 IDX:35 CID:42 SSI:00090611 TN:2\n"
                 "20261227 00:18:29 FUNC: D-RELEASE RX:1 IDX:000 SSI:00090611 TN:2\n",
                 encoding="utf-8",
@@ -46,6 +46,13 @@ class CallOnlyCollectorTests(unittest.TestCase):
                 self.assertEqual(
                     connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0], 1
                 )
+                context = connection.execute(
+                    """
+                    SELECT mcc, mnc, downlink_frequency, uplink_frequency, encryption_option
+                    FROM telive_network_context WHERE context_id=1
+                    """
+                ).fetchone()
+                self.assertEqual(context, ("502", "321", 428118750, 418118750, 2))
 
     def test_dsetup_auto_adds_unknown_group_and_updates_last_seen(self):
         with tempfile.TemporaryDirectory() as directory:

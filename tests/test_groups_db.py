@@ -7,6 +7,7 @@ import unittest
 
 from tetra_pi.dashboard_db import (
     export_ttt_records,
+    get_radio_context,
     import_ttt_records,
     initialize_database,
     list_groups,
@@ -78,6 +79,29 @@ class GroupDatabaseTests(unittest.TestCase):
         import_ttt_records(self.database, gssi_text=source)
         exported = export_ttt_records(self.database)["TETRA_GSSI.txt"]
         self.assertEqual(exported, source)
+
+    def test_radio_context_returns_frequencies_and_latest_call_encryption(self):
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute(
+                """
+                UPDATE telive_network_context
+                SET mcc='502', mnc='156', downlink_frequency=394400000,
+                    uplink_frequency=384400000, encryption_option=2
+                WHERE context_id=1
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO calls(started_at, ended_at, state, gssi, encrypted)
+                VALUES ('2026-12-28T21:07:45', '2026-12-28T21:07:57', 'released', '90631', 0)
+                """
+            )
+        context = get_radio_context(self.database)
+        self.assertEqual(context["network"]["downlink_frequency"], 394400000)
+        self.assertEqual(context["network"]["uplink_frequency"], 384400000)
+        self.assertEqual(context["network"]["air_encryption"], "ENCRYPTED")
+        self.assertEqual(context["latest_call"]["encrypted"], False)
+        self.assertEqual(context["latest_call"]["gssi"], "90631")
 
 
 if __name__ == "__main__":

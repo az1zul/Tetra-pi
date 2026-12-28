@@ -38,6 +38,7 @@ from .dashboard_db import (
     delete_group,
     delete_radio_user,
     export_ttt_records,
+    get_radio_context,
     import_ttt_records,
     initialize_database,
     list_groups,
@@ -466,6 +467,7 @@ def overview(request: Request) -> dict[str, Any]:
         "services": statuses,
         "processes": processes,
         "receiver": get_receiver_sync_status(RECEIVER_SYNC_LOG),
+        "radio_context": get_radio_context(DB_PATH),
         "collectors": {
             "calls": {
                 "enabled": True,
