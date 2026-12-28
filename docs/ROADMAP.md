@@ -16,16 +16,13 @@ hardware validation or an operational policy.
 - [x] ETSI ACELP playback through `cdecoder` and `sdecoder`.
 - [x] Independent ALSA and Icecast output paths with reconnect handling.
 - [x] Dual-usage stereo TETRA playback with bounded decoder queues.
-- [x] Steady 20 ms PCM pacing into FFmpeg for Icecast output.
-- [x] Configurable Icecast-only gain, currently +6.0 dB, followed by a -1 dBFS peak limiter.
+- [x] Steady 20 ms PCM pacing into FFmpeg for Icecast output, with configurable stream-only gain (+6.0 dB) and a -1 dBFS peak limiter.
 - [x] Archived recording regeneration with loudness normalization.
 - [x] Fail-closed raw ACELP recorder patch with repeatable build and CI checks.
 
 ### Dashboard and data
 
-- [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs.
-- [x] Waterfall tab shows live TETRA lock/stale state from filtered receiver telemetry.
-- [x] Overview shows a two-line local MYT lock timestamp and age, an enlarged clock, locked downlink/uplink MHz, network air-encryption state with latest-call context, and uppercase service states.
+- [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs, including live lock/stale, downlink/uplink frequency and encryption telemetry.
 - [x] Filtered hourly receiver lock telemetry for LOCKED, STALE, NO LOCK and UNKNOWN.
 - [x] Call lifecycle storage without retaining raw decoded frames.
 - [x] Recording playback, seeking, normalization and batch download/join/delete.
@@ -43,8 +40,7 @@ hardware validation or an operational policy.
 - [x] RTL-SDR reception produces a stable receiver stream and real TETRA calls.
 - [x] Telive signalling reaches the call collector and dashboard.
 - [x] ETSI codecs decode clear calls for production playback.
-- [x] ALSA and Icecast paths operate on the production host.
-- [x] Web player and VLC playback confirmed smooth after the Icecast pacing correction.
+- [x] ALSA and Icecast paths operate on the production host; web player and VLC playback confirmed smooth after the pacing correction.
 - [x] Dashboard memory protection is enforced by the kernel cgroup controller.
 - [x] Receiver lock status uses the filtered sync log instead of `receiver.log`.
 
