@@ -39,7 +39,31 @@ sudo tetra-pi status
 sudo tetra-pi logs
 ```
 
-The call collector stores call lifecycle rows and a single network-context row. It does not store raw decoded frames. The web dashboard is optional and remains disabled after installation; install its dependencies with `pip install '.[dashboard]'` in the dashboard virtual environment before enabling it. Receiver console output is discarded by default, and a three-hour cleanup timer removes any closed legacy receiver log.
+The call collector stores call lifecycle rows and a single network-context row. It does not store raw decoded frames. The web dashboard is optional and remains disabled after installation; install its dependencies with `pip install '.[dashboard]'` in the dashboard virtual environment before enabling it. A three-hour cleanup timer removes any closed legacy receiver log.
+
+## Receiver lock status
+
+Set `sync_log_file` on the receiver pipeline to keep only timestamps and the
+kinds (`sync` or `lost`) of synchronization events in
+`/var/lib/tetra-pi/receiver-sync.log`. The supervisor drains the merged
+`tetra-rx` output continuously and discards every other decoder line, so raw CRC
+and signalling output is not retained. Repeated events of the same kind are
+coalesced to one line per second; a transition to or from `lost` is written
+immediately. The example configuration wraps
+`tetra-rx` with `stdbuf -oL -eL` so events reach the filter promptly through a
+pipe.
+
+The active file rotates on the first event of each new UTC hour. Only one
+archive, `receiver-sync.log.1`, is retained and is replaced on the next rotation.
+The dashboard reads the bounded tail of these files and shows:
+
+- **LOCKED** when the latest event is a verified sync no older than 15 seconds.
+- **STALE** when the last verified sync is older than 15 seconds.
+- **NO LOCK** when the receiver reports that synchronization was lost.
+- **UNKNOWN** when no synchronization event has been recorded yet.
+
+Receiver lock status never uses RSSI or the receiver service's `active` state as
+proof of synchronization.
 
 ## CLI
 

@@ -605,24 +605,20 @@
     $("#receiver-status").previousElementSibling.className = "status-dot " + (receiver === "active" ? "green" : receiver === "failed" ? "red" : "grey");
     $("#icecast-status").previousElementSibling.className = "status-dot " + (icecast === "active" ? "green" : icecast === "failed" ? "red" : "grey");
     const receiverMonitor = data.receiver || {};
-    const monitoringDisabled = receiverMonitor.monitoring_enabled === false ||
-      receiverMonitor.lock_status === "NOT LOGGED";
-    const lockStatus = monitoringDisabled
-      ? "DISABLED" : receiverMonitor.source_log_available === false
-        ? "NO LOG" : receiverMonitor.lock_status || "NO DATA";
+    const lockStatus = receiverMonitor.lock_status || "UNKNOWN";
     $("#lock-status").textContent = lockStatus;
-    if (monitoringDisabled) {
-      $("#lock-note").textContent = "Pemantauan lock melalui receiver.log dimatikan untuk mengawal penggunaan storan.";
-    } else if (receiverMonitor.source_log_available === false) {
-      $("#lock-note").textContent = "Log receiver tidak ditemui: " +
-        (receiverMonitor.source_log_path || "/var/lib/tetra-pi/receiver.log") +
-        " · semak stderr_log_file pada pipeline tetra-rx.";
+    if (receiverMonitor.last_event === "lost") {
+      $("#lock-note").textContent = "Receiver melaporkan sync hilang " +
+        (receiverMonitor.last_lost_at || receiverMonitor.last_event_at || "—") +
+        (receiverMonitor.event_age_seconds != null
+          ? " · age " + receiverMonitor.event_age_seconds + "s" : "");
     } else if (receiverMonitor.last_sync_at) {
       $("#lock-note").textContent = "Last sync " + receiverMonitor.last_sync_at +
-        " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s · CRC OK " +
-        (receiverMonitor.crc_ok_count ?? 0) + " / ERR " + (receiverMonitor.crc_error_count ?? 0);
+        " · age " + (receiverMonitor.sync_age_seconds ?? "—") + "s";
+    } else if (receiverMonitor.source_log_available === false) {
+      $("#lock-note").textContent = "Menunggu receiver-sync.log daripada pipeline tetra-rx.";
     } else {
-      $("#lock-note").textContent = "Log tersedia; menunggu TMB-SAP SYNC / BSCH SYNC daripada tetra-rx.";
+      $("#lock-note").textContent = "Log sync tersedia; menunggu TMB-SAP SYNC / BSCH SYNC daripada tetra-rx.";
     }
     $("#lock-status").previousElementSibling.className = "status-dot " +
       (lockStatus === "LOCKED" ? "green" : lockStatus === "NO LOCK" ? "red" : lockStatus === "STALE" ? "amber" : "grey");

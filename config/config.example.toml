@@ -24,8 +24,12 @@ restart = "on-failure"
 requires = ["telive"]
 commands = [
   ["tetra-rtlsdr", "-d", "0", "-p", "32", "-f", "<SET_AUTHORIZED_FREQUENCY_HZ>", "-g", "0"],
-  ["tetra-rx", "-r", "-s", "/dev/stdin"]
+  # stdbuf keeps the filtered sync events timely when tetra-rx writes to a pipe.
+  ["stdbuf", "-oL", "-eL", "tetra-rx", "-r", "-s", "/dev/stdin"]
 ]
+# Keep timestamps and sync/lost event kinds only; discard all raw decoder output.
+# The active file is rotated hourly with one archive (receiver-sync.log.1).
+sync_log_file = "/var/lib/tetra-pi/receiver-sync.log"
 
 [pipelines.env]
 TETRA_HACK_IP = "127.0.0.1"

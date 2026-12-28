@@ -12,8 +12,28 @@ import threading
 import time
 
 from .config import AppConfig, ConfigError, PipelineConfig, expand_value, validate_config
+from .receiver_sync_log import ReceiverSyncLog
 
 LOG = logging.getLogger("tetra_pi.supervisor")
+
+
+def _pump_receiver_sync_log(stream: object, sync_log: ReceiverSyncLog) -> None:
+    """Drain merged decoder output and persist only sync/lost events."""
+    write_error_logged = False
+    try:
+        for raw_line in iter(stream.readline, b""):
+            line = raw_line.decode("utf-8", errors="replace")
+            try:
+                sync_log.record_line(line)
+                write_error_logged = False
+            except OSError as exc:
+                # Keep draining even when the hourly log cannot be written;
+                # otherwise a full disk could block the receiver's stdout pipe.
+                if not write_error_logged:
+                    LOG.warning("Gagal menulis receiver-sync.log: %s", exc)
+                    write_error_logged = True
+    except (OSError, ValueError) as exc:
+        LOG.debug("Saluran output receiver ditutup: %s", exc)
 
 
 class PipelineWorker(threading.Thread):
@@ -69,23 +89,38 @@ class PipelineWorker(threading.Thread):
         LOG.info("Memulakan pipeline '%s'.", self.pipeline.name)
         previous_stdout = None
         stderr_handle = None
+        sync_log: ReceiverSyncLog | None = None
+        sync_reader: threading.Thread | None = None
         self.processes = []
         try:
+            if self.pipeline.stderr_log_file and self.pipeline.sync_log_file:
+                LOG.error(
+                    "Pipeline '%s': stderr_log_file dan sync_log_file tidak boleh digunakan serentak.",
+                    self.pipeline.name,
+                )
+                return 78
             if self.pipeline.stderr_log_file:
                 stderr_path = Path(expand_value(self.pipeline.stderr_log_file, child_env | self.pipeline.env))
                 stderr_path.parent.mkdir(parents=True, exist_ok=True)
                 stderr_handle = stderr_path.open("ab", buffering=0)
+            elif self.pipeline.sync_log_file:
+                sync_path = Path(expand_value(
+                    self.pipeline.sync_log_file, child_env | self.pipeline.env,
+                ))
+                sync_log = ReceiverSyncLog(sync_path)
             for index, command in enumerate(commands):
                 is_last = index == len(commands) - 1
+                capture_sync = is_last and sync_log is not None
                 process = subprocess.Popen(
                     command,
                     stdin=previous_stdout,
                     stdout=(
-                        stderr_handle if is_last and stderr_handle is not None
+                        subprocess.PIPE if capture_sync
+                        else stderr_handle if is_last and stderr_handle is not None
                         else None if is_last
                         else subprocess.PIPE
                     ),
-                    stderr=stderr_handle,
+                    stderr=subprocess.STDOUT if capture_sync else stderr_handle,
                     cwd=cwd,
                     env=child_env,
                     close_fds=True,
@@ -95,6 +130,14 @@ class PipelineWorker(threading.Thread):
                     previous_stdout.close()
                 previous_stdout = process.stdout
                 self.processes.append(process)
+                if capture_sync and process.stdout is not None:
+                    sync_reader = threading.Thread(
+                        target=_pump_receiver_sync_log,
+                        args=(process.stdout, sync_log),
+                        name=f"receiver-sync-log-{self.pipeline.name}",
+                        daemon=True,
+                    )
+                    sync_reader.start()
                 LOG.info(
                     "Pipeline '%s': proses dimulakan (pid=%s): %s",
                     self.pipeline.name, process.pid, command[0],
@@ -118,12 +161,16 @@ class PipelineWorker(threading.Thread):
             LOG.exception("Pipeline '%s': gagal memulakan proses: %s", self.pipeline.name, exc)
             return 1
         finally:
+            self._stop_processes()
+            if sync_reader is not None:
+                sync_reader.join(timeout=2)
             if previous_stdout is not None:
                 try:
                     previous_stdout.close()
                 except OSError:
                     pass
-            self._stop_processes()
+            if sync_log is not None:
+                sync_log.close()
             if stderr_handle is not None:
                 try:
                     stderr_handle.close()
