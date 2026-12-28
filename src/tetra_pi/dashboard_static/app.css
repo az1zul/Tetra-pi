@@ -48,8 +48,9 @@ button { cursor:pointer; }
 .page-heading { display:flex; justify-content:space-between; align-items:flex-end; margin:0 0 23px; }
 .page-heading h1 { margin:0; font-size:25px; letter-spacing:-.035em; }
 .page-heading p.muted { margin:8px 0 0; font-size:12px; }
-.heading-meta { display:flex; flex-direction:column; align-items:flex-end; gap:4px; color:#c1cbe0; font-size:13px; font-variant-numeric:tabular-nums; }
-.heading-meta span:last-child { color:var(--muted); font-size:10px; }
+.heading-meta { display:flex; flex-direction:column; align-items:flex-end; gap:4px; color:#c1cbe0; font-size:16px; font-variant-numeric:tabular-nums; }
+.heading-meta #system-time { color:#e4edfc; font-weight:750; line-height:1.08; letter-spacing:.015em; }
+.heading-meta span:last-child { color:var(--muted); font-size:10.5px; }
 .tabbar { display:flex; gap:4px; border-bottom:1px solid var(--border); overflow-x:auto; scrollbar-width:thin; margin:0 0 20px; }
 .tab {
   display:flex; align-items:center; gap:9px; white-space:nowrap; padding:14px 17px 13px;
