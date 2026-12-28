@@ -24,6 +24,7 @@ hardware validation or an operational policy.
 ### Dashboard and data
 
 - [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs.
+- [x] Waterfall tab shows live TETRA lock/stale state from filtered receiver telemetry.
 - [x] Filtered hourly receiver lock telemetry for LOCKED, STALE, NO LOCK and UNKNOWN.
 - [x] Call lifecycle storage without retaining raw decoded frames.
 - [x] Recording playback, seeking, normalization and batch download/join/delete.

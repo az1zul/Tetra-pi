@@ -348,6 +348,12 @@ def waterfall_status(request: Request) -> dict[str, Any]:
     return result
 
 
+@app.get("/api/receiver/status")
+def receiver_status(request: Request) -> dict[str, Any]:
+    _require_login(request)
+    return get_receiver_sync_status(RECEIVER_SYNC_LOG)
+
+
 @app.post("/api/waterfall/enabled")
 def waterfall_set_enabled(payload: WaterfallToggleInput, request: Request) -> dict[str, Any]:
     _require_lan_admin(request)

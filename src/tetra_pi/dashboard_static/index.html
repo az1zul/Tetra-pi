@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=groups-inline-16">
+  <link rel="stylesheet" href="/assets/app.css?v=waterfall-lock-17">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -151,6 +151,11 @@
               <p class="muted small">Spectrum ringkas daripada IQ stream receiver TETRA yang sama</p>
             </div>
             <div class="waterfall-toolbar-status">
+              <div id="waterfall-lock" class="waterfall-lock unknown" title="TETRA receiver lock status">
+                <span class="status-dot grey"></span>
+                <span class="waterfall-lock-caption">TETRA LOCK</span>
+                <strong id="waterfall-lock-status">UNKNOWN</strong>
+              </div>
               <span id="waterfall-state" class="waterfall-state">OFF</span>
               <button id="waterfall-toggle" class="primary" type="button">Enable waterfall</button>
             </div>
@@ -341,6 +346,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=groups-inline-16" defer></script>
+  <script src="/assets/app.js?v=waterfall-lock-17" defer></script>
 </body>
 </html>

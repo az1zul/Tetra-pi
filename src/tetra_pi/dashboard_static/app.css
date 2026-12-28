@@ -177,6 +177,15 @@ button { cursor:pointer; }
 .waterfall-state.disconnected { color:#ff9ca8; border-color:#5d303a; }
 .overview-grid.overview-service { grid-template-columns:minmax(0,1fr); }
 .waterfall-toolbar-status { display:flex; align-items:center; gap:9px; }
+.waterfall-lock {
+  display:flex; align-items:center; gap:7px; padding:4px 8px; border:1px solid #3b4e68;
+  border-radius:6px; background:rgba(9,14,23,.78); color:#94a9c9; white-space:nowrap;
+}
+.waterfall-lock-caption { color:#8798b3; font-size:8px; font-weight:850; letter-spacing:.12em; }
+.waterfall-lock strong { color:inherit; font-size:10px; font-weight:850; letter-spacing:.04em; }
+.waterfall-lock.locked { color:#8ce0b7; border-color:#285843; background:#10261f; }
+.waterfall-lock.stale { color:#e7bd75; border-color:#634c2d; background:#211b13; }
+.waterfall-lock.no-lock { color:#ff9ca8; border-color:#63333d; background:#23161c; }
 .waterfall-view { height:240px; margin-top:5px; }
 .waterfall-frequency-axis {
   display:flex; justify-content:space-between; gap:10px; padding:7px 3px 2px;

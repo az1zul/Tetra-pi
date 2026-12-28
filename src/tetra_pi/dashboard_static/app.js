@@ -306,7 +306,43 @@
     }
   }
 
+  function updateWaterfallLock(receiver = {}) {
+    const pill = $("#waterfall-lock");
+    const label = $("#waterfall-lock-status");
+    if (!pill || !label) return;
+    const status = receiver.lock_status || "UNKNOWN";
+    const stateClass = status.toLowerCase().replace(/\s+/g, "-");
+    const dotClass = status === "LOCKED" ? "green" :
+      status === "STALE" ? "amber" : status === "NO LOCK" ? "red" : "grey";
+    label.textContent = status;
+    pill.className = "waterfall-lock " + stateClass;
+    pill.querySelector(".status-dot").className = "status-dot " + dotClass;
+    let detail = "TETRA synchronization state from receiver-sync.log";
+    if (receiver.last_event === "lost") {
+      detail = "Receiver melaporkan sync hilang " +
+        (receiver.last_lost_at || receiver.last_event_at || "—");
+    } else if (receiver.last_sync_at) {
+      detail = "Last sync " + receiver.last_sync_at +
+        " · age " + (receiver.sync_age_seconds ?? "—") + "s";
+    } else if (receiver.source_log_available === false) {
+      detail = "receiver-sync.log belum tersedia";
+    } else if (receiver.source_log_available === true) {
+      detail = "Log sync tersedia; belum ada event sync yang direkodkan";
+    }
+    pill.title = detail;
+  }
+
+  async function loadWaterfallLockStatus() {
+    try {
+      updateWaterfallLock(await api("/api/receiver/status"));
+    } catch (error) {
+      updateWaterfallLock({});
+      $("#waterfall-lock").title = "TETRA lock status unavailable: " + error.message;
+    }
+  }
+
   async function loadWaterfallStatus() {
+    const lockTask = loadWaterfallLockStatus();
     try {
       const status = await api("/api/waterfall/status");
       updateWaterfallControls(status);
@@ -326,6 +362,8 @@
         "#waterfall-ppm", "#waterfall-apply-ppm",
         "#waterfall-gain", "#waterfall-apply-gain"]
         .forEach(selector => { $(selector).disabled = true; });
+    } finally {
+      await lockTask;
     }
   }
 
