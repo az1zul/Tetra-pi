@@ -184,16 +184,78 @@ CONNECT_NEW = """\tif (cmpfunc(func,"DCONNECTDEC"))
 \t\t}
 \t\taddssi(usage,ssi);"""
 
+ACTUAL_SETUP_OLD = """\t\tif (cmpfunc(func,"D-SETUP"))
+\t\t{
+\t\t\taddssi(usage,ssi);
+\t\t\tupdidx(usage);
+\t\t}"""
+ACTUAL_SETUP_NEW = """\t\tif (cmpfunc(func,"D-SETUP"))
+\t\t{
+\t\t\t/* Real Telive emits D-SETUP (not DSETUPDEC): capture the
+\t\t\t * group GSSI and explicit clear/encrypted state here. */
+\t\t\tif ((usage>0)&&(usage<MAXUS)) {
+\t\t\t\tif (tetra_rec_gssi[usage] && tetra_rec_gssi[usage]!=(unsigned int)ssi)
+\t\t\t\t\ttetra_rec_close(usage);
+\t\t\t\ttetra_rec_gssi[usage]=(unsigned int)ssi;
+\t\t\t\ttetra_rec_encr_known[usage]=0;
+\t\t\t\ttetra_rec_encr_clear[usage]=0;
+\t\t\t\tencrptr=getptr(c,"ENCR:");
+\t\t\t\tif (encrptr) {
+\t\t\t\t\tencrvalue=strtol(encrptr,&encrend,10);
+\t\t\t\t\tif (encrend!=encrptr) {
+\t\t\t\t\t\ttetra_rec_encr_known[usage]=1;
+\t\t\t\t\t\ttetra_rec_encr_clear[usage]=(encrvalue==0);
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\taddssi(usage,ssi);
+\t\t\tupdidx(usage);
+\t\t}"""
+
+ACTUAL_CONNECT_OLD = """\t\tif (cmpfunc(func,"D-CONNECT"))
+\t\t{
+\t\t\taddssi(usage,ssi);
+\t\t\tupdidx(usage);
+\t\t}"""
+ACTUAL_CONNECT_NEW = """\t\tif (cmpfunc(func,"D-CONNECT"))
+\t\t{
+\t\t\tif ((usage>0)&&(usage<MAXUS)&&(tetra_rec_gssi[usage])) {
+\t\t\t\tencrptr=getptr(c,"ENCR:");
+\t\t\t\tif (encrptr) {
+\t\t\t\t\tencrvalue=strtol(encrptr,&encrend,10);
+\t\t\t\t\tif (encrend!=encrptr) {
+\t\t\t\t\t\ttetra_rec_encr_known[usage]=1;
+\t\t\t\t\t\ttetra_rec_encr_clear[usage]=(encrvalue==0);
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\taddssi(usage,ssi);
+\t\t\tupdidx(usage);
+\t\t}"""
+
 RELEASE_OLD = """\tif (cmpfunc(func,"D-RELEASE"))
 \t{
 \t\t/* don't use releasessi for now, as we can have the same ssi """
 RELEASE_NEW = """\tif (cmpfunc(func,"D-RELEASE"))
 \t{
+\t\tint tetra_rec_i;
 \t\tif ((usage>0)&&(usage<MAXUS)) {
 \t\t\ttetra_rec_close(usage);
 \t\t\ttetra_rec_gssi[usage]=0;
 \t\t\ttetra_rec_encr_known[usage]=0;
 \t\t\ttetra_rec_encr_clear[usage]=0;
+\t\t}
+\t\t/* D-RELEASE normally carries IDX:000, so usage is 0 above.
+\t\t * Close any active recording slot whose GSSI matches the release SSI. */
+\t\tif (ssi>0) {
+\t\t\tfor (tetra_rec_i=1; tetra_rec_i<MAXUS; tetra_rec_i++) {
+\t\t\t\tif (tetra_rec_gssi[tetra_rec_i]==(unsigned int)ssi) {
+\t\t\t\t\ttetra_rec_close(tetra_rec_i);
+\t\t\t\t\ttetra_rec_gssi[tetra_rec_i]=0;
+\t\t\t\t\ttetra_rec_encr_known[tetra_rec_i]=0;
+\t\t\t\t\ttetra_rec_encr_clear[tetra_rec_i]=0;
+\t\t\t\t}
+\t\t\t}
 \t\t}
 \t\t/* don't use releasessi for now, as we can have the same ssi """
 
@@ -215,7 +277,9 @@ def apply(source: str) -> str:
         ("struct usi ssis[MAXUS];", "struct usi ssis[MAXUS];\n" + GLOBALS),
         (PARSING_VARS, PARSING_VARS_NEW),
         (SETUP_OLD, SETUP_NEW),
+        (ACTUAL_SETUP_OLD, ACTUAL_SETUP_NEW),
         (CONNECT_OLD, CONNECT_NEW),
+        (ACTUAL_CONNECT_OLD, ACTUAL_CONNECT_NEW),
         (RELEASE_OLD, RELEASE_NEW),
         (TIMEOUT_OLD, TIMEOUT_NEW),
         (TRAFFIC_OLD, TRAFFIC_NEW),
@@ -241,7 +305,9 @@ def reverse(source: str) -> str:
     replacements = (
         (PARSING_VARS_NEW, PARSING_VARS),
         (SETUP_NEW, SETUP_OLD),
+        (ACTUAL_SETUP_NEW, ACTUAL_SETUP_OLD),
         (CONNECT_NEW, CONNECT_OLD),
+        (ACTUAL_CONNECT_NEW, ACTUAL_CONNECT_OLD),
         (RELEASE_NEW, RELEASE_OLD),
         (TIMEOUT_NEW, TIMEOUT_OLD),
         (TRAFFIC_NEW, TRAFFIC_OLD),

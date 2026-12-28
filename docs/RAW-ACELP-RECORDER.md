@@ -20,6 +20,9 @@
 
 - Rakaman gagal secara tertutup: ENCR yang tiada/tidak diketahui atau bukan sifar
   tidak dirakam. `DECR` tidak digunakan untuk menentukan sama ada panggilan clear.
+- Patch menangkap kedua-dua nama legacy (`DSETUPDEC`/`DCONNECTDEC`) dan nama
+  yang benar-benar dihantar Telive (`D-SETUP`/`D-CONNECT`). `D-RELEASE` biasanya
+  membawa `IDX:000` (`usage=0`), jadi slot aktif juga ditutup mengikut SSI.
 - D-CONNECT tidak menggantikan GSSI yang dikenal pasti melalui D-SETUP.
 - Worker tidak menyentuh playback Telive, `ps_record`, `ps_mute` atau
   `matchidx()`.
