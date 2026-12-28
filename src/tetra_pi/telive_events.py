@@ -180,6 +180,10 @@ def _observe_group(
         return
     observed_at = event.received_at
     if mcc is not None and mnc is not None:
+        existing = connection.execute(
+            "SELECT 1 FROM groups WHERE gssi=? AND mcc=? AND mnc=?",
+            (gssi, mcc, mnc),
+        ).fetchone()
         connection.execute(
             """
             INSERT INTO groups(
@@ -195,6 +199,11 @@ def _observe_group(
             """,
             (gssi, mcc, mnc, observed_at, observed_at),
         )
+        if existing is None:
+            connection.execute(
+                "INSERT OR IGNORE INTO recording_groups(gssi) VALUES (?)",
+                (gssi,),
+            )
         return
     # A group already imported from TTT can still receive last_seen even when
     # no NETINFO context has arrived yet, provided its GSSI is unambiguous.

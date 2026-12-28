@@ -100,7 +100,11 @@ class GroupRecordingBatchInput(BaseModel):
 
 
 class RecordingBatchInput(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=500)
+    ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+class RecordingJoinInput(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=10)
 
 
 class UserInput(BaseModel):
@@ -709,7 +713,7 @@ def timeslot_status(request: Request) -> list[dict[str, Any]]:
 @app.get("/api/recordings")
 def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
     _require_login(request)
-    limit = min(max(limit, 1), 1000)
+    limit = min(max(limit, 1), 5000)
     with sqlite3.connect(DB_PATH) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
@@ -735,9 +739,36 @@ def recordings(request: Request, limit: int = 200) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
-        item["file_name"] = Path(str(item.pop("file_path"))).name
+        file_path = Path(str(item.pop("file_path")))
+        item["file_name"] = file_path.name
+        try:
+            resolved = file_path.resolve()
+            resolved.relative_to(RECORDINGS_DIR)
+            item["size_bytes"] = resolved.stat().st_size
+        except (OSError, ValueError):
+            item["size_bytes"] = int(item.get("size_bytes") or 0)
         result.append(item)
     return result
+
+
+@app.get("/api/recordings/stats")
+def recording_stats(request: Request) -> dict[str, int]:
+    _require_login(request)
+    with sqlite3.connect(DB_PATH) as connection:
+        rows = connection.execute(
+            "SELECT file_path, size_bytes FROM recordings"
+        ).fetchall()
+    total_bytes = 0
+    missing = 0
+    for file_path, stored_size in rows:
+        path = Path(str(file_path)).resolve()
+        try:
+            path.relative_to(RECORDINGS_DIR)
+            total_bytes += path.stat().st_size
+        except (OSError, ValueError):
+            missing += 1
+            total_bytes += int(stored_size or 0)
+    return {"count": len(rows), "total_bytes": total_bytes, "missing_count": missing}
 
 
 def _selected_recording_rows(ids: list[int]) -> list[sqlite3.Row]:
@@ -795,7 +826,7 @@ def download_recordings(payload: RecordingBatchInput, request: Request) -> FileR
 
 
 @app.post("/api/recordings/join")
-def join_recordings(payload: RecordingBatchInput, request: Request) -> FileResponse:
+def join_recordings(payload: RecordingJoinInput, request: Request) -> FileResponse:
     _require_login(request)
     rows = _selected_recording_rows(payload.ids)
     if shutil.which("ffmpeg") is None:

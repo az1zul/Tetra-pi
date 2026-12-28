@@ -9,9 +9,10 @@ This release includes:
 - A supervised RTL-SDR to `tetra-rx` pipeline, managed Telive session and ETSI ACELP playback.
 - Filtered, hourly `receiver-sync.log` telemetry with LOCKED, STALE, NO LOCK and UNKNOWN states.
 - An operational dashboard for receiver health, waterfall, calls, groups, radio users, statistics and recordings.
-- Automatic GSSI discovery from `D-SETUP`, last-seen tracking, NEW indicators, inline editing, sorting and bulk REC selection.
+- Automatic GSSI discovery and REC enrollment from `D-SETUP`, last-seen tracking, NEW indicators, inline editing and sorting.
 - TTT-compatible GSSI, SSI, REC GSSI, MCC, status-code and unknown-protocol import/export.
 - Dual-usage stereo playback, normalized recording archives and steady real-time Icecast output pacing.
+- Recording archive sizes, older-than-days selection and a bounded 10-file join operation.
 - Repeatable Telive raw ACELP recorder integration, dashboard memory protection, bounded logs and automated tests.
 
 ## Quick start

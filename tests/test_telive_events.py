@@ -46,6 +46,10 @@ class CallOnlyCollectorTests(unittest.TestCase):
                 self.assertEqual(
                     connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0], 1
                 )
+                self.assertEqual(
+                    connection.execute("SELECT COUNT(*) FROM recording_groups").fetchone()[0],
+                    0,
+                )
                 context = connection.execute(
                     """
                     SELECT mcc, mnc, downlink_frequency, uplink_frequency, encryption_option
@@ -95,6 +99,12 @@ class CallOnlyCollectorTests(unittest.TestCase):
                 ).fetchone()
                 self.assertEqual(
                     call, ("group", "90699", "1313017", "90699", "released")
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT gssi FROM recording_groups"
+                    ).fetchall(),
+                    [("90699",)],
                 )
 
     def test_dconnect_issi_is_not_auto_added_as_a_group(self):

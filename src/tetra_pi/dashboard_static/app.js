@@ -6,6 +6,7 @@
   const state = {
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     selectedRecordingIds: new Set(),
+    recordingStats: { count: 0, total_bytes: 0 },
     recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null, editingGroupInline: false,
     groupSort: { key: "gssi", direction: "asc" },
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
@@ -15,6 +16,7 @@
     livePollTimer: null, latestSignallingLoading: false,
     callsLoading: false, tttImportPayload: null
   };
+  const MAX_JOIN_RECORDINGS = 10;
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -1357,8 +1359,18 @@
     selectAll.indeterminate = selectedCount > 0 && !selectAll.checked;
     $("#recordings-selection-count").textContent = selectedCount + " selected";
     $("#recordings-download").disabled = selectedCount === 0;
-    $("#recordings-join").disabled = selectedCount === 0;
+    const joinDisabled = selectedCount === 0 || selectedCount > MAX_JOIN_RECORDINGS;
+    $("#recordings-join").disabled = joinDisabled;
+    $("#recordings-join").title = selectedCount > MAX_JOIN_RECORDINGS
+      ? "Join is limited to " + MAX_JOIN_RECORDINGS + " recordings; " + selectedCount + " are selected."
+      : "Join at most " + MAX_JOIN_RECORDINGS + " recordings";
     $("#recordings-delete").disabled = selectedCount === 0 || !state.admin;
+  }
+
+  function formatMegabytes(bytes) {
+    const numeric = Number(bytes);
+    if (!Number.isFinite(numeric) || numeric < 0) return "—";
+    return (numeric / (1024 * 1024)).toFixed(2) + " MB";
   }
 
   function setAllRecordingSelections(checked) {
@@ -1376,9 +1388,40 @@
     updateRecordingSelectionUi();
   }
 
+  function selectRecordingsOlderThanDays() {
+    const input = $("#recordings-age-days");
+    const raw = input.value.trim();
+    const days = Number(raw);
+    if (!/^[0-9]+$/.test(raw) || days < 1 || days > 3650) {
+      showToast("Umur mesti integer antara 1 hingga 3650 hari.", true);
+      input.focus();
+      return;
+    }
+    const cutoff = Date.now() - days * 86400000;
+    state.selectedRecordingIds.clear();
+    state.recordings.forEach(recording => {
+      if (String(recording.state || "complete").toLowerCase() !== "complete") return;
+      const started = Date.parse(String(recording.started_at || ""));
+      if (Number.isFinite(started) && started < cutoff) {
+        state.selectedRecordingIds.add(Number(recording.id));
+      }
+    });
+    $$("#recordings-body [data-recording-select]").forEach(box => {
+      box.checked = !box.disabled && state.selectedRecordingIds.has(Number(box.value));
+    });
+    updateRecordingSelectionUi();
+    showToast(state.selectedRecordingIds.size
+      ? state.selectedRecordingIds.size + " rakaman lebih lama daripada " + days + " hari dipilih."
+      : "Tiada rakaman lebih lama daripada " + days + " hari.");
+  }
+
   async function downloadRecordingBatch(endpoint, filename, successMessage) {
     const ids = [...state.selectedRecordingIds];
     if (!ids.length) return;
+    if (endpoint.endsWith("/join") && ids.length > MAX_JOIN_RECORDINGS) {
+      showToast("Join dihadkan kepada " + MAX_JOIN_RECORDINGS + " rakaman sahaja.", true);
+      return;
+    }
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -1427,7 +1470,14 @@
   }
 
   async function loadRecordings() {
-    state.recordings = await api("/api/recordings?limit=500");
+    const [recordings, stats] = await Promise.all([
+      api("/api/recordings?limit=5000"),
+      api("/api/recordings/stats")
+    ]);
+    state.recordings = recordings;
+    state.recordingStats = stats;
+    $("#recordings-total-size").textContent = "Total " +
+      formatMegabytes(stats.total_bytes) + " · " + stats.count + " files";
     const availableIds = new Set(state.recordings.map(recording => Number(recording.id)));
     state.selectedRecordingIds = new Set(
       [...state.selectedRecordingIds].filter(id => availableIds.has(Number(id)))
@@ -1436,7 +1486,7 @@
     $("#recordings-body").innerHTML = state.recordings.map(recording => {
       const stamp = frameTimeParts(recording.started_at);
       const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
-        ? '<tr class="date-divider"><td colspan="7">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+        ? '<tr class="date-divider"><td colspan="8">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
         : "";
       if (stamp.dateKey) lastDateKey = stamp.dateKey;
       const file = recordingFileLabel(recording.file_name);
@@ -1464,6 +1514,7 @@
         recordingIdentityCell(issi, user?.label) +
         recordingIdentityCell(gssi, group?.label) +
         '<td data-recording-duration>' + escapeHtml(formatAudioTime(recording.duration_seconds)) +
+        '</td><td class="recording-size">' + escapeHtml(formatMegabytes(recording.size_bytes)) +
         '</td><td><span class="recording-file-name" title="' + escapeHtml(file.title) + '">' +
         escapeHtml(file.label) + '</span></td><td>' +
         '<div class="recording-player"><button type="button" class="recording-play-button" data-recording-play ' +
@@ -1784,6 +1835,7 @@
     $("#recordings-join").addEventListener("click", () =>
       downloadRecordingBatch("/api/recordings/join", "tetra-pi-joined.mp3", "Audio gabungan dimuat turun (rakaman lama dahulu)."));
     $("#recordings-delete").addEventListener("click", deleteSelectedRecordings);
+    $("#recordings-select-older").addEventListener("click", selectRecordingsOlderThanDays);
     $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
 
     $("#import-ttt-button").addEventListener("click", () => {

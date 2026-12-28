@@ -39,7 +39,8 @@ Setiap `D-SETUP` yang membawa SSI group akan:
 1. mencipta baris group jika GSSI/MCC/MNC belum wujud;
 2. menetapkan `first_seen` dan `last_seen` untuk group baharu;
 3. mengemas kini `last_seen` untuk group sedia ada;
-4. membolehkan call semasa dipadankan dengan group tersebut.
+4. membolehkan call semasa dipadankan dengan group tersebut;
+5. menambah group baharu ke allowlist REC supaya call jelas terus direkodkan.
 
 Migrasi pangkalan data mengisi `last_seen` lama daripada `MAX(calls.started_at)`
 bagi pemasangan yang telah mempunyai sejarah panggilan. Group yang diimport
@@ -76,6 +77,11 @@ Kolum REC tidak dipaparkan dalam jadual utama. Nilai REC masih disimpan dalam
 atau Add group, dan dieksport sebagai `TETRA_rec_gssi.txt`. Pilihan ini digunakan
 untuk allowlist raw recorder. API batch `POST /api/groups/record-batch` dikekalkan
 untuk keserasian, tetapi tiada lagi checkbox pukal pada paparan jadual.
+
+Ketika GSSI yang tidak dikenali pertama kali ditemui melalui `D-SETUP`, REC
+enabled diaktifkan secara automatik untuk GSSI tersebut. Pilihan REC bagi group
+sedia ada tidak ditukar secara automatik. Pengguna boleh menyahaktifkan REC
+melalui Edit jika rakaman group itu tidak dikehendaki.
 
 ## Alias, carian dan sorting
 

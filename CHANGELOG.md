@@ -8,7 +8,7 @@
 - Filtered hourly `receiver-sync.log` telemetry with LOCKED, STALE, NO LOCK and UNKNOWN states.
 - Automatic GSSI discovery from Telive `D-SETUP` events, including `first_seen`, `last_seen` and same-day NEW indicators.
 - TTT-compatible import/export for GSSI, SSI, REC GSSI, MCC, status codes and unknown SDS protocols.
-- Group search, numeric/date/name sorting, bulk REC selection and inline group editing.
+- Group search, numeric/date/name sorting, automatic REC enrollment for newly discovered GSSIs and inline group editing.
 - Fail-closed Telive raw ACELP recorder patch, pinned build checks and patch reverse/re-apply coverage.
 - Dashboard memory cgroup protection and Raspberry Pi 4 DTB setup helper.
 - Production reinstall and Groups/GSSI operator documentation.
