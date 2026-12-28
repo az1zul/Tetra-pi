@@ -7,6 +7,7 @@
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     selectedRecordingIds: new Set(),
     recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null,
+    groupSort: { key: "gssi", direction: "asc" },
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
     slotAliasEditor: null,
@@ -652,26 +653,94 @@
       .join(" / ");
   }
 
-  function renderGroups() {
+  function groupFromElement(element) {
+    return state.groups.find(item => item.gssi === element.dataset.gssi &&
+      item.mcc === element.dataset.mcc && item.mnc === element.dataset.mnc);
+  }
+
+  function groupLastSeenTimestamp(value) {
+    const parsed = Date.parse(String(value || ""));
+    return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+  }
+
+  function formatGroupLastSeen(value) {
+    if (!value) return "—";
+    return String(value).replace("T", " ").slice(0, 19);
+  }
+
+  function visibleGroups() {
     const query = $("#group-search").value.trim().toLowerCase();
     const filtered = state.groups.filter(group =>
       (group.gssi + " " + group.label + " " + group.mcc + " " + group.mnc).toLowerCase().includes(query)
     );
+    const { key, direction } = state.groupSort;
+    const factor = direction === "desc" ? -1 : 1;
+    filtered.sort((a, b) => {
+      let comparison = 0;
+      if (key === "last_seen") {
+        const aValue = groupLastSeenTimestamp(a.last_seen);
+        const bValue = groupLastSeenTimestamp(b.last_seen);
+        if (aValue === Number.NEGATIVE_INFINITY && bValue !== Number.NEGATIVE_INFINITY) return 1;
+        if (bValue === Number.NEGATIVE_INFINITY && aValue !== Number.NEGATIVE_INFINITY) return -1;
+        comparison = aValue - bValue;
+      } else if (key === "label") {
+        const aLabel = String(a.label || "").trim();
+        const bLabel = String(b.label || "").trim();
+        if (!aLabel && bLabel) return 1;
+        if (!bLabel && aLabel) return -1;
+        comparison = aLabel.localeCompare(bLabel, "en", { sensitivity: "base", numeric: true });
+      } else {
+        comparison = Number(a.gssi) - Number(b.gssi);
+      }
+      if (comparison) return comparison * factor;
+      return Number(a.gssi) - Number(b.gssi) || Number(a.mcc) - Number(b.mcc) || Number(a.mnc) - Number(b.mnc);
+    });
+    return filtered;
+  }
+
+  function updateGroupRecAll(groups) {
+    const checkbox = $("#groups-rec-all");
+    if (!checkbox) return;
+    const selected = groups.filter(group => group.rec).length;
+    checkbox.checked = groups.length > 0 && selected === groups.length;
+    checkbox.indeterminate = selected > 0 && selected < groups.length;
+    checkbox.disabled = !state.admin || groups.length === 0;
+    checkbox.title = groups.length
+      ? "Select all / none for the " + groups.length + " visible group(s)"
+      : "No visible groups";
+  }
+
+  function renderGroups() {
+    const filtered = visibleGroups();
+    document.querySelectorAll("#groups-table .sort-button").forEach(button => {
+      const active = button.dataset.sort === state.groupSort.key;
+      button.querySelector(".sort-indicator").textContent = active
+        ? (state.groupSort.direction === "asc" ? "▲" : "▼") : "";
+      button.closest("th").setAttribute("aria-sort", active
+        ? (state.groupSort.direction === "asc" ? "ascending" : "descending") : "none");
+    });
+    const disabled = state.admin ? "" : "disabled ";
+    const groupKey = group => 'data-gssi="' + escapeHtml(group.gssi) + '" data-mcc="' +
+      escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '"';
     $("#groups-body").innerHTML = filtered.map(group =>
-      '<tr><td class="id-cell">' + escapeHtml(group.gssi) + '</td>' +
-      '<td>' + escapeHtml(group.last_seen || "—") + '</td>' +
+      '<tr><td><div class="gssi-cell"><span class="id-cell">' + escapeHtml(group.gssi) + '</span>' +
+      (group.is_new ? '<span class="badge new">NEW</span>' : '') + '</div></td>' +
+      '<td title="' + escapeHtml(group.last_seen || "Never observed") + '">' + escapeHtml(formatGroupLastSeen(group.last_seen)) + '</td>' +
       '<td><input class="rec-check" type="checkbox" data-action="rec" data-gssi="' + escapeHtml(group.gssi) + '" ' +
       (group.rec ? "checked " : "") + (state.admin ? "" : "disabled ") + 'aria-label="Record GSSI ' + escapeHtml(group.gssi) + '"></td>' +
       '<td>' + escapeHtml(group.mcc) + '</td><td>' + escapeHtml(group.mnc) + '</td>' +
-      '<td><span class="badge">' + escapeHtml(group.priority) + '</span></td>' +
-      '<td>' + escapeHtml([group.label, countryForMcc(group.mcc)].filter(Boolean).join(" · ") || "—") + '</td>' +
-      '<td>' + (group.lockout_skip ? '<span class="badge red">Skip</span>' : '<span class="badge">Normal</span>') + '</td>' +
+      '<td><input class="inline-number" type="number" min="0" max="9" step="1" value="' + escapeHtml(group.priority) +
+      '" data-action="priority" ' + groupKey(group) + ' ' + disabled + 'title="TTT metadata 0-9; not used by the audio mixer" aria-label="Priority for GSSI ' + escapeHtml(group.gssi) + '"></td>' +
+      '<td class="group-alias">' + escapeHtml(group.label || "—") + '</td>' +
+      '<td><label class="inline-toggle"><input type="checkbox" data-action="lockout" ' + groupKey(group) + ' ' +
+      (group.lockout_skip ? "checked " : "") + disabled + '><span>' + (group.lockout_skip ? "Skip" : "Normal") + '</span></label></td>' +
       '<td><div class="row-actions"><button class="small-action" data-action="edit-group" data-gssi="' + escapeHtml(group.gssi) +
       '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '">Edit</button>' +
       '<button class="small-action" data-action="delete-group" data-gssi="' + escapeHtml(group.gssi) +
       '" data-mcc="' + escapeHtml(group.mcc) + '" data-mnc="' + escapeHtml(group.mnc) + '" ' +
       (state.admin ? "" : "disabled") + '>Delete</button></div></td></tr>'
     ).join("");
+    updateGroupRecAll(filtered);
     $("#groups-empty").classList.toggle("hidden", filtered.length > 0);
     $("#groups-empty").textContent = state.groups.length ? "Tiada group untuk filter ini." : "Belum ada group. Import TETRA_GSSI.txt atau tambah TG baharu.";
   }
@@ -739,6 +808,54 @@
     } catch (error) {
       showToast(error.message, true);
       await loadGroups();
+    }
+  }
+
+  async function setVisibleRec(enabled) {
+    if (!state.admin) {
+      renderGroups();
+      return;
+    }
+    const gssis = visibleGroups().map(group => group.gssi);
+    if (!gssis.length) {
+      renderGroups();
+      return;
+    }
+    try {
+      const result = await api("/api/groups/record-batch", {
+        method: "POST", body: JSON.stringify({ gssis, enabled })
+      });
+      showToast("REC " + (enabled ? "enabled" : "disabled") + " for " + result.updated + " visible group(s).");
+      await loadGroups();
+    } catch (error) {
+      showToast(error.message, true);
+      renderGroups();
+    }
+  }
+
+  async function updateGroupField(group, changes, message) {
+    if (!state.admin || !group) {
+      renderGroups();
+      return;
+    }
+    try {
+      await api("/api/groups", {
+        method: "POST",
+        body: JSON.stringify({
+          gssi: group.gssi,
+          mcc: group.mcc,
+          mnc: group.mnc,
+          label: group.label || "",
+          priority: group.priority,
+          lockout_skip: Boolean(group.lockout_skip),
+          ...changes
+        })
+      });
+      showToast(message);
+      await loadGroups();
+    } catch (error) {
+      showToast(error.message, true);
+      renderGroups();
     }
   }
 
@@ -1452,6 +1569,18 @@
     $("#close-group-editor").addEventListener("click", () => $("#group-editor").classList.add("hidden"));
     $("#group-form").addEventListener("submit", saveGroup);
     $("#group-search").addEventListener("input", renderGroups);
+    $("#groups-rec-all").addEventListener("change", event => setVisibleRec(event.currentTarget.checked));
+    $("#groups-table thead").addEventListener("click", event => {
+      const button = event.target.closest("[data-sort]");
+      if (!button) return;
+      const key = button.dataset.sort;
+      if (state.groupSort.key === key) {
+        state.groupSort.direction = state.groupSort.direction === "asc" ? "desc" : "asc";
+      } else {
+        state.groupSort = { key, direction: key === "last_seen" ? "desc" : "asc" };
+      }
+      renderGroups();
+    });
     $("#groups-body").addEventListener("click", event => {
       const button = event.target.closest("[data-action]");
       if (!button) return;
@@ -1460,7 +1589,29 @@
       if (button.dataset.action === "delete-group") removeGroup(button);
     });
     $("#groups-body").addEventListener("change", event => {
-      if (event.target.matches("[data-action=rec]")) setRec(event.target.dataset.gssi, event.target.checked);
+      const control = event.target.closest("[data-action]");
+      if (!control) return;
+      if (control.dataset.action === "rec") {
+        setRec(control.dataset.gssi, control.checked);
+        return;
+      }
+      const group = groupFromElement(control);
+      if (control.dataset.action === "priority") {
+        const raw = control.value.trim();
+        const value = Number(raw);
+        if (!/^[0-9]+$/.test(raw) || value < 0 || value > 9) {
+          showToast("Priority mesti integer 0 hingga 9.", true);
+          renderGroups();
+          return;
+        }
+        updateGroupField(group, { priority: value }, "Priority updated for " + control.dataset.gssi + ".");
+      } else if (control.dataset.action === "lockout") {
+        updateGroupField(
+          group,
+          { lockout_skip: control.checked },
+          "Lockout skip " + (control.checked ? "enabled" : "disabled") + " for " + control.dataset.gssi + "."
+        );
+      }
     });
 
     $("#add-user-button").addEventListener("click", () => openUserEditor());

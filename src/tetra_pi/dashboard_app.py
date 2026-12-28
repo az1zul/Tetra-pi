@@ -45,6 +45,7 @@ from .dashboard_db import (
     list_radio_users,
     list_recording_gssis,
     set_group_recording,
+    set_groups_recording,
     upsert_group,
     upsert_radio_user,
     validate_ttt_import,
@@ -89,6 +90,11 @@ class GroupDelete(BaseModel):
 
 
 class RecordingSelection(BaseModel):
+    enabled: bool
+
+
+class GroupRecordingBatchInput(BaseModel):
+    gssis: list[str] = Field(min_length=1, max_length=5000)
     enabled: bool
 
 
@@ -498,6 +504,19 @@ def remove_group(payload: GroupDelete, request: Request) -> dict[str, bool]:
     _require_lan_admin(request)
     delete_group(DB_PATH, gssi=payload.gssi, mcc=payload.mcc, mnc=payload.mnc)
     return {"deleted": True}
+
+
+@app.post("/api/groups/record-batch")
+def toggle_recording_batch(
+    payload: GroupRecordingBatchInput, request: Request
+) -> dict[str, int | bool]:
+    _require_lan_admin(request)
+    if any(not gssi.isdigit() for gssi in payload.gssis):
+        raise HTTPException(status_code=422, detail="Semua GSSI mesti nombor.")
+    updated = set_groups_recording(
+        DB_PATH, gssis=payload.gssis, enabled=payload.enabled
+    )
+    return {"updated": updated, "rec": payload.enabled}
 
 
 @app.post("/api/groups/{gssi}/record")

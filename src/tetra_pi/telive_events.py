@@ -168,11 +168,66 @@ def _match_group(
     return None
 
 
+def _observe_group(
+    connection: sqlite3.Connection,
+    event: TeliveEvent,
+    mcc: str | None,
+    mnc: str | None,
+) -> None:
+    """Persist a GSSI carried by D-SETUP and advance its observation times."""
+    gssi = _normalise_numeric_id(event.fields.get("SSI"))
+    if gssi is None:
+        return
+    observed_at = event.received_at
+    if mcc is not None and mnc is not None:
+        connection.execute(
+            """
+            INSERT INTO groups(
+                gssi, mcc, mnc, label, priority, lockout_skip, first_seen, last_seen
+            )
+            VALUES (?, ?, ?, '', 0, 0, ?, ?)
+            ON CONFLICT(gssi, mcc, mnc) DO UPDATE SET
+                last_seen=CASE
+                    WHEN groups.last_seen IS NULL OR excluded.last_seen > groups.last_seen
+                    THEN excluded.last_seen
+                    ELSE groups.last_seen
+                END
+            """,
+            (gssi, mcc, mnc, observed_at, observed_at),
+        )
+        return
+    # A group already imported from TTT can still receive last_seen even when
+    # no NETINFO context has arrived yet, provided its GSSI is unambiguous.
+    matches = connection.execute(
+        "SELECT mcc, mnc FROM groups WHERE gssi=?", (gssi,)
+    ).fetchall()
+    if len(matches) == 1:
+        connection.execute(
+            """
+            UPDATE groups SET last_seen=CASE
+                WHEN last_seen IS NULL OR ? > last_seen THEN ?
+                ELSE last_seen
+            END
+            WHERE gssi=? AND mcc=? AND mnc=?
+            """,
+            (observed_at, observed_at, gssi, matches[0][0], matches[0][1]),
+        )
+
+
 def _update_call(connection: sqlite3.Connection, event: TeliveEvent) -> None:
     state = _CALL_STATES.get(event.function)
     call_id = _call_key(event)
     if state is None:
         return
+
+    if event.function in {"D-SETUP", "DSETUPDEC"}:
+        observed_mcc = _network_code_decimal(event.fields.get("MCC"))
+        observed_mnc = _network_code_decimal(event.fields.get("MNC"))
+        if observed_mcc is None or observed_mnc is None:
+            latest_mcc, latest_mnc = _latest_network_context(connection)
+            observed_mcc = observed_mcc or latest_mcc
+            observed_mnc = observed_mnc or latest_mnc
+        _observe_group(connection, event, observed_mcc, observed_mnc)
 
     # D-SETUP/D-CONNECT are carried on the control channel (TN:1); the
     # allocated traffic timeslot is reported on D-TX GRANTED/CEASED and

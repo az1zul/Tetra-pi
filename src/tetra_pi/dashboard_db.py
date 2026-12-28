@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS groups (
     priority INTEGER NOT NULL DEFAULT 0 CHECK(priority BETWEEN 0 AND 9),
     lockout_skip INTEGER NOT NULL DEFAULT 0 CHECK(lockout_skip IN (0, 1)),
     last_seen TEXT,
+    first_seen TEXT,
     PRIMARY KEY (gssi, mcc, mnc)
 );
 
@@ -168,6 +170,30 @@ def initialize_database(
         ):
             if column not in call_columns:
                 connection.execute(f"ALTER TABLE calls ADD COLUMN {column} {column_type}")
+        group_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(groups)").fetchall()
+        }
+        with connection:
+            for column, column_type in (
+                ("last_seen", "TEXT"),
+                ("first_seen", "TEXT"),
+            ):
+                if column not in group_columns:
+                    connection.execute(f"ALTER TABLE groups ADD COLUMN {column} {column_type}")
+            # Existing installations have historical calls but never populated
+            # groups.last_seen. Recover the newest known observation once.
+            connection.execute(
+                """
+                UPDATE groups AS g
+                SET last_seen = (
+                    SELECT MAX(c.started_at) FROM calls AS c
+                    WHERE c.gssi = g.gssi
+                      AND (c.mcc IS NULL OR c.mcc = g.mcc)
+                      AND (c.mnc IS NULL OR c.mnc = g.mnc)
+                )
+                WHERE g.last_seen IS NULL
+                """
+            )
         if mcc_text is not None:
             existing = connection.execute(
                 "SELECT COUNT(*) FROM mcc_reference"
@@ -186,14 +212,22 @@ def list_groups(database: str | Path) -> list[dict[str, Any]]:
         rows = connection.execute(
             """
             SELECT g.gssi, g.mcc, g.mnc, g.label, g.priority,
-                   g.lockout_skip, g.last_seen,
+                   g.lockout_skip, g.last_seen, g.first_seen,
                    CASE WHEN r.gssi IS NULL THEN 0 ELSE 1 END AS rec
             FROM groups AS g
             LEFT JOIN recording_groups AS r ON r.gssi = g.gssi
             ORDER BY CAST(g.gssi AS INTEGER), CAST(g.mcc AS INTEGER), CAST(g.mnc AS INTEGER)
             """
         ).fetchall()
-        return [dict(row) for row in rows]
+        today = date.today().isoformat()
+        groups = []
+        for row in rows:
+            group = dict(row)
+            group["is_new"] = bool(
+                group["first_seen"] and str(group["first_seen"])[:10] == today
+            )
+            groups.append(group)
+        return groups
 
 
 def upsert_group(
@@ -248,6 +282,25 @@ def set_group_recording(
             connection.execute(
                 "DELETE FROM recording_groups WHERE gssi=?", (gssi,)
             )
+
+
+def set_groups_recording(
+    database: str | Path, *, gssis: list[str], enabled: bool
+) -> int:
+    """Atomically select or clear REC for a batch of visible GSSIs."""
+    unique = sorted({gssi for gssi in gssis if gssi.isdigit()})
+    with closing(_connect(database)) as connection, connection:
+        if enabled:
+            connection.executemany(
+                "INSERT OR IGNORE INTO recording_groups(gssi) VALUES (?)",
+                [(gssi,) for gssi in unique],
+            )
+        else:
+            connection.executemany(
+                "DELETE FROM recording_groups WHERE gssi=?",
+                [(gssi,) for gssi in unique],
+            )
+    return len(unique)
 
 
 def list_radio_users(database: str | Path) -> list[dict[str, Any]]:
