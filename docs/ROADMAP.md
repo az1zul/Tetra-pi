@@ -17,6 +17,7 @@ hardware validation or an operational policy.
 - [x] Independent ALSA and Icecast output paths with reconnect handling.
 - [x] Dual-usage stereo TETRA playback with bounded decoder queues.
 - [x] Steady 20 ms PCM pacing into FFmpeg for Icecast output.
+- [x] Configurable Icecast-only gain, currently +6.0 dB, followed by a -1 dBFS peak limiter.
 - [x] Archived recording regeneration with loudness normalization.
 - [x] Fail-closed raw ACELP recorder patch with repeatable build and CI checks.
 
@@ -41,13 +42,15 @@ hardware validation or an operational policy.
 - [x] Telive signalling reaches the call collector and dashboard.
 - [x] ETSI codecs decode clear calls for production playback.
 - [x] ALSA and Icecast paths operate on the production host.
+- [x] Web player and VLC playback confirmed smooth after the Icecast pacing correction.
 - [x] Dashboard memory protection is enforced by the kernel cgroup controller.
 - [x] Receiver lock status uses the filtered sync log instead of `receiver.log`.
 
 ## Validation and retention still required
 
-- [ ] Verify the corrected Icecast pacing during sustained single-channel and
-  dual-channel calls in both the web player and VLC.
+- [ ] Tune and monitor the current +6.0 dB Icecast gain during sustained
+  single-channel and dual-channel peaks; confirm the limiter prevents clipping
+  without making speech sound over-compressed.
 - [ ] Validate the integrated raw ACELP recorder end-to-end on real clear traffic:
   dashboard REC allowlist, Telive `.raw.ready`, decoder output, MP3 playback and
   database registration.

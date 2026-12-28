@@ -68,7 +68,8 @@ mount = "/tetra.mp3"
 username = "source"
 password_env = "TETRA_PI_ICECAST_PASSWORD"
 bitrate_kbps = 24
-# Stream-only gain in dB. A peak limiter at -1 dBFS prevents clipping.
+# Icecast-only gain in dB. Current production value: +6.0 dB.
+# Allowed range: -24 to +24. A peak limiter at -1 dBFS follows the gain stage.
 gain_db = 6.0
 ffmpeg_path = "ffmpeg"
 reconnect_seconds = 5
