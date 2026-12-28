@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from .log_retention import RETENTION_CHOICES, list_archived_logs, purge_archived_logs
+from .receiver_sync_log import get_receiver_sync_status
 from .timeslot_status import build_timeslot_snapshot
 
 from .dashboard_db import (
@@ -62,6 +63,9 @@ WATERFALL_URL = os.environ.get(
 ).rstrip("/")
 DB_PATH = Path(os.environ.get("TETRA_PI_DASHBOARD_DB", str(DATA_DIR / "dashboard.sqlite3")))
 RECORDINGS_DIR = Path(os.environ.get("TETRA_PI_RECORDINGS_DIR", str(DATA_DIR / "recordings"))).resolve()
+RECEIVER_SYNC_LOG = Path(os.environ.get(
+    "TETRA_PI_RECEIVER_SYNC_LOG", str(DATA_DIR / "receiver-sync.log")
+))
 COOKIE_NAME = "tetra_pi_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 
@@ -463,11 +467,7 @@ def overview(request: Request) -> dict[str, Any]:
     return {
         "services": statuses,
         "processes": processes,
-        "receiver": {
-            "source_log_available": False,
-            "source_log_path": str(DATA_DIR / "receiver.log"),
-            "lock_status": "NOT LOGGED",
-        },
+        "receiver": get_receiver_sync_status(RECEIVER_SYNC_LOG),
         "collectors": {
             "calls": {
                 "enabled": True,

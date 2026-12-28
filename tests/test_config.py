@@ -115,6 +115,33 @@ commands = [["/bin/true"]]
         errors = validate_config(load_config(path))
         self.assertTrue(any("memerlukan pipeline 'telive' diaktifkan" in error for error in errors))
 
+    def test_receiver_sync_log_path_is_loaded_and_expanded_for_validation(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "receiver"
+enabled = true
+commands = [["/bin/true"]]
+sync_log_file = "${TETRA_PI_DATA_DIR}/receiver-sync.log"
+''')
+        config = load_config(path)
+        self.assertEqual(
+            config.pipelines[0].sync_log_file,
+            "${TETRA_PI_DATA_DIR}/receiver-sync.log",
+        )
+        errors = validate_config(config)
+        self.assertTrue(any("TETRA_PI_DATA_DIR" in error for error in errors))
+
+    def test_raw_and_filtered_receiver_logs_cannot_be_enabled_together(self):
+        path = self.write_config('''
+[[pipelines]]
+name = "receiver"
+commands = [["/bin/true"]]
+stderr_log_file = "/tmp/receiver.log"
+sync_log_file = "/tmp/receiver-sync.log"
+''')
+        with self.assertRaisesRegex(ConfigError, "serentak"):
+            load_config(path)
+
 
 if __name__ == "__main__":
     unittest.main()

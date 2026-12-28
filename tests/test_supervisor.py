@@ -46,6 +46,38 @@ class SupervisorTests(unittest.TestCase):
         worker = PipelineWorker(pipeline, app, threading.Event())
         self.assertEqual(worker._run_once(), 7)
 
+    def test_sync_log_captures_only_filtered_stdout_and_stderr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sync_log = Path(tmp) / "receiver-sync.log"
+            program = (
+                "import sys; "
+                "print('TMB-SAP SYNC CC 00 TN 01', flush=True); "
+                "print('CRC COMP: 0x1234 OK', flush=True); "
+                "print('SYNC LOST after timeout', file=sys.stderr); "
+                "print('raw stderr noise', file=sys.stderr)"
+            )
+            pipeline = PipelineConfig(
+                name="test-decoder",
+                enabled=True,
+                commands=((sys.executable, "-c", program),),
+                restart="never",
+                sync_log_file=str(sync_log),
+            )
+            app = AppConfig(
+                path=Path("test.toml"),
+                service=ServiceConfig(shutdown_timeout_seconds=2),
+                pipelines=(pipeline,),
+            )
+            worker = PipelineWorker(pipeline, app, threading.Event())
+            self.assertEqual(worker._run_once(), 0)
+
+            lines = sync_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertEqual([line.split("\t", 1)[1] for line in lines], ["sync", "lost"])
+            content = "\n".join(lines)
+            self.assertNotIn("CRC COMP", content)
+            self.assertNotIn("raw stderr noise", content)
+
 
 if __name__ == "__main__":
     unittest.main()

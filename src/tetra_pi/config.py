@@ -28,6 +28,7 @@ class PipelineConfig:
     ready_timeout_seconds: float = 20.0
     requires: tuple[str, ...] = ()
     stderr_log_file: str | None = None
+    sync_log_file: str | None = None
 
 
 @dataclass(frozen=True)
@@ -161,6 +162,13 @@ def load_config(path: str | Path) -> AppConfig:
         stderr_log_file = item.get("stderr_log_file")
         if stderr_log_file is not None and (not isinstance(stderr_log_file, str) or not stderr_log_file):
             raise ConfigError(f"{label}.stderr_log_file mesti string path atau tidak ditetapkan.")
+        sync_log_file = item.get("sync_log_file")
+        if sync_log_file is not None and (not isinstance(sync_log_file, str) or not sync_log_file):
+            raise ConfigError(f"{label}.sync_log_file mesti string path atau tidak ditetapkan.")
+        if stderr_log_file is not None and sync_log_file is not None:
+            raise ConfigError(
+                f"{label} tidak boleh menetapkan stderr_log_file dan sync_log_file serentak."
+            )
 
         requires_raw = item.get("requires", [])
         if not isinstance(requires_raw, list) or not all(
@@ -176,6 +184,7 @@ def load_config(path: str | Path) -> AppConfig:
             restart_delay_seconds=delay, cwd=cwd, env=dict(env_raw),
             ready_udp_port=ready_port, ready_timeout_seconds=ready_timeout,
             requires=tuple(requires_raw), stderr_log_file=stderr_log_file,
+            sync_log_file=sync_log_file,
         ))
 
     return AppConfig(path=config_path, service=service, pipelines=tuple(pipelines))
@@ -227,6 +236,15 @@ def validate_config(config: AppConfig) -> list[str]:
                 if _PLACEHOLDER_PATTERN.search(stderr_path):
                     errors.append(
                         f"Pipeline '{pipeline.name}': ganti placeholder dalam stderr_log_file."
+                    )
+            except ConfigError as exc:
+                errors.append(f"Pipeline '{pipeline.name}': {exc}")
+        if pipeline.sync_log_file:
+            try:
+                sync_path = expand_value(pipeline.sync_log_file, child_env)
+                if _PLACEHOLDER_PATTERN.search(sync_path):
+                    errors.append(
+                        f"Pipeline '{pipeline.name}': ganti placeholder dalam sync_log_file."
                     )
             except ConfigError as exc:
                 errors.append(f"Pipeline '{pipeline.name}': {exc}")
