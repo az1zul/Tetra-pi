@@ -4,11 +4,11 @@
 
 The Pi's base device tree included `cgroup_disable=memory` in `/chosen/bootargs`. Removing that parameter from `/boot/firmware/cmdline.txt` alone does not remove it from the kernel's effective command line. With the memory controller disabled, systemd can display `MemoryMax` settings without the kernel enforcing them.
 
-The dashboard also had a separate bug: its log endpoint read the entire `receiver.log` into memory. When that file reached about 6 GB, the kernel logged Uvicorn allocation attempts of about 11.1 GB. The endpoint now reads at most the final 2 MB. The limits below add a kernel-enforced ceiling in case another memory-heavy request appears.
+The oversized receiver.log read was a historical dashboard failure mode. The current dashboard source no longer exposes that full receiver-log endpoint. Current receiver lock status reads the filtered receiver-sync.log through a bounded tail reader (64 KiB per log file), rather than loading the complete decoder log. Keep bounded reads if adding future log endpoints.
 
 ## Limits
 
-Only `tetra-pi-dashboard.service` receives these limits:
+Only `tetra-pi-dashboard.service` receives these limits. The version-controlled systemd/tetra-pi-dashboard.service declares the same values directly; the helper script also writes a matching systemd drop-in for existing installations.
 
 - `MemoryHigh=256M`: reclaim/throttle the dashboard above 256 MB.
 - `MemoryMax=512M`: hard cgroup memory ceiling.
@@ -49,7 +49,7 @@ Expected results: no `cgroup_disable=memory` output, `memory` is present in the 
 
 ## Rollback
 
-Remove `device_tree=tetra-pi-rpi4-memcg.dtb` from `/boot/firmware/config.txt`, remove `/etc/systemd/system/tetra-pi-dashboard.service.d/20-memory-limits.conf`, run `sudo systemctl daemon-reload`, then reboot. The untouched vendor DTB will be selected again. The config backup can also be restored if no later boot configuration changes need to be kept.
+Remove device_tree=tetra-pi-rpi4-memcg.dtb from /boot/firmware/config.txt, remove /etc/systemd/system/tetra-pi-dashboard.service.d/20-memory-limits.conf, run sudo systemctl daemon-reload, then reboot. The untouched vendor DTB will be selected again. The config backup can also be restored if no later boot configuration changes need to be kept. Note that the current repository systemd unit also carries the same limits directly; removing only the drop-in will not remove unit-level settings.
 
 After a Raspberry Pi firmware or kernel package update, rerun the script to rebuild the custom DTB from the updated vendor DTB before rebooting.
 

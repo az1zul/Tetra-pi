@@ -22,7 +22,9 @@ Current repository version: 0.3.0. See `docs/PROJECT-BASELINE.md` and `CHANGELOG
 Read only the relevant guide before editing:
 
 - Overall component boundaries and startup: `docs/ARCHITECTURE.md`
-- Audio decoding, ALSA, queues, Icecast: `docs/AUDIO-PIPELINE.md`
+- Dashboard pages, authentication and LAN/remote access: `docs/DASHBOARD.md`
+- SQLite schema, event ingestion, call lifecycle and timeslot limitations: `docs/DATABASE.md`
+- Audio decoding, single/stereo2 modes, ALSA, queues, Icecast: `docs/AUDIO-PIPELINE.md`
 - Raw ACELP capture and GSSI allowlist: `docs/RAW-ACELP-RECORDER.md`
 - Groups, GSSI discovery, REC and TTT import/export: `docs/GROUPS.md`
 - Dashboard memory/cgroup protection: `docs/MEMORY-LIMITS.md`

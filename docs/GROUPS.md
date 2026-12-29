@@ -137,8 +137,7 @@ alias kosong, contohnya:
 ```
 
 `first_seen`, `last_seen`, negara MCC dan status runtime lain tidak dimasukkan
-ke `TETRA_GSSI.txt`; format kekal serasi dengan TTT. Import menggabungkan atau
-mengemas kini group dan tidak memadam pilihan runtime. Export menyediakan fail
+ke `TETRA_GSSI.txt`; format kekal serasi dengan TTT. Import GSSI dan SSI menggunakan upsert; rekod sedia ada yang tiada dalam fail tidak dipadam secara pukal. Import REC GSSI menggantikan keseluruhan recording_groups allowlist, bukannya merge. Import MCC, status-code dan unknown-protocol juga menggantikan jadual rujukan masing-masing. Semua fail yang dipilih divalidasi dahulu dan import dilaksanakan dalam satu transaksi. Fail yang tidak dipilih tidak diubah. Buat export/backup REC sebelum mengimport fail REC jika pilihan rakaman sedia ada perlu dikekalkan. Export menyediakan fail
 individu serta pek ZIP bagi semua fail TTT yang diurus.
 
 ## Keperluan operasi

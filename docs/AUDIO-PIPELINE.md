@@ -66,3 +66,61 @@ bursts do not clip. Change the value and restart `tetra-pi.service` to apply it.
 ## Legal and call-selection behaviour
 
 Telive's upstream live-playback selection skips calls marked as encrypted. Tetra-pi does not configure decryption keys or key-recovery mechanisms. Only clear audio that the operator is authorized to receive should be monitored or relayed.
+
+
+## Dual-usage stereo mode (stereo2)
+
+The default mode is single: one decoded usage produces 8 kHz mono S16_LE PCM.
+The optional stereo2 mode decodes two TETRA usages independently and routes
+them to Left and Right.
+
+Example configuration:
+
+    [audio]
+    enabled = true
+    mode = "stereo2"
+    sample_rate = 8000
+    channels = 2
+    local_enabled = true
+    alsa_device = "default"
+    stream_idle_timeout_seconds = 8.0
+    cdecoder_path = "/tetra/bin/cdecoder"
+    sdecoder_path = "/tetra/bin/sdecoder"
+    queue_chunks = 24
+
+Configuration rules:
+
+- mode defaults to single; use stereo2 for dual-usage routing.
+- sample_rate remains exactly 8000 Hz. Each ACELP decoder remains mono S16_LE.
+- channels must be 1 in single mode and 2 in stereo2 mode.
+- stream_idle_timeout_seconds defaults to 8 seconds and accepts values from
+  2 to 60 seconds.
+- The Telive wrapper supplies the stereo2 environment setting. The multi bridge
+  expects the patched Telive framed-TRA input path; starting it in the wrong
+  mode is rejected.
+
+In stereo2 mode, the patched Telive path sends framed records: four-byte magic
+TPA1, one-byte usage ID, two-byte big-endian payload length and a 1,380-byte
+TRA payload. Each usage gets its own cdecoder/sdecoder chain. The first active
+usage is assigned to Left and the second to Right. If both channels are
+occupied, a third simultaneous usage is dropped rather than mixed or queued.
+A channel is released when its usage has been idle longer than
+stream_idle_timeout_seconds.
+
+Assignment is based on arrival/availability, not the Groups table Priority
+field. Changing group priority does not control which usage receives Left or
+Right. See GROUPS.md.
+
+Icecast and ALSA output use the configured output channel count. The Icecast
+input worker emits 20 ms PCM frames at real-time cadence and injects silence
+into the Icecast path when no TETRA frame is available; this pacing does not
+inject silence into local ALSA playback. When an output queue fills, its oldest
+queued chunks are dropped to avoid blocking decoder input.
+
+## Validation coverage
+
+Current tests cover the single-channel ACELP bridge and Icecast encoder/source
+path. The repository does not currently contain a dedicated multi-usage
+stereo2 test module. Treat the two-usage path as requiring targeted regression
+tests and Raspberry Pi validation before changing its framing, channel
+assignment or idle timeout.
