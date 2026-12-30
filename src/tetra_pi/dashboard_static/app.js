@@ -1343,7 +1343,7 @@
 
   function prepareRecordingAudio(audio) {
     if (audio.getAttribute("src") && !audio.error) return true;
-    const source = audio.dataset.recordingSource;
+    const source = audio.dataset.recordingSrc;
     if (!source) return false;
     audio.src = source;
     audio.load();
