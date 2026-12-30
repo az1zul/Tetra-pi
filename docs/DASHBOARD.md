@@ -62,6 +62,9 @@ require LAN Admin. Recording paths are resolved and checked to remain under the
 configured recordings directory; playback/download/join accept MP3 files only.
 The API list limit is 5,000 rows.
 
+The Recordings tab attaches each audio source only when Play is clicked, so
+opening the tab does not create hundreds of concurrent media preload requests.
+
 ## Authentication and roles
 
 The dashboard requires these environment variables:

@@ -1307,6 +1307,9 @@
     const seek = row.querySelector("[data-recording-seek]");
     const time = row.querySelector("[data-recording-time]");
     const playing = playingOverride === null ? (!audio.paused && !audio.ended) : playingOverride;
+    const duration = Number.isFinite(audio.duration) && audio.duration > 0
+      ? audio.duration
+      : Number(audio.dataset.duration);
     if (button) {
       button.classList.toggle("is-playing", playing);
       button.setAttribute("aria-label", playing ? "Pause recording" : "Play recording");
@@ -1314,7 +1317,8 @@
       const icon = button.querySelector("span");
       if (icon) icon.textContent = playing ? "Ⅱ" : "▶";
     }
-    if (time) time.textContent = formatAudioTime(audio.currentTime || 0) + " / " + formatAudioTime(audio.duration);
+    if (time) time.textContent = formatAudioTime(audio.currentTime || 0) + " / " +
+      formatAudioTime(Number.isFinite(duration) && duration > 0 ? duration : null);
     const durationCell = row.querySelector("[data-recording-duration]");
     if (durationCell && Number.isFinite(audio.duration) && audio.duration > 0) {
       durationCell.textContent = formatAudioTime(audio.duration);
@@ -1335,6 +1339,15 @@
     }
     updateRecordingPlayer(active, true);
     recordingProgressFrame = window.requestAnimationFrame(syncRecordingProgress);
+  }
+
+  function prepareRecordingAudio(audio) {
+    if (audio.getAttribute("src") && !audio.error) return true;
+    const source = audio.dataset.recordingSource;
+    if (!source) return false;
+    audio.src = source;
+    audio.load();
+    return true;
   }
 
   function wireRecordingPlayers() {
@@ -1680,8 +1693,8 @@
         'min="0" max="1000" step="1" value="0" disabled aria-label="Seek in recording">' +
         '<small class="recording-player-time" data-recording-time>0:00 / ' +
         escapeHtml(formatAudioTime(recording.duration_seconds)) + '</small></div>' +
-        '<audio class="recording-audio" preload="metadata" data-duration="' +
-        escapeHtml(recording.duration_seconds ?? "") + '" src="/api/recordings/' +
+        '<audio class="recording-audio" preload="none" playsinline data-duration="' +
+        escapeHtml(recording.duration_seconds ?? "") + '" data-recording-src="/api/recordings/' +
         encodeURIComponent(recording.id) + '/audio"></audio></div></td></tr>';
       return row + (state.editingRecordingId === Number(recording.id)
         ? renderRecordingCommentEditor(recording) : "");
@@ -1984,6 +1997,13 @@
       const audio = button.closest("tr")?.querySelector(".recording-audio");
       if (!audio) return;
       if (audio.paused) {
+        if (!prepareRecordingAudio(audio)) {
+          showToast("Sumber audio rakaman tidak tersedia.", true);
+          return;
+        }
+        $$(".recording-audio", $("#recordings-body")).forEach(other => {
+          if (other !== audio) other.pause();
+        });
         if (audio.ended) audio.currentTime = 0;
         const playback = audio.play();
         updateRecordingPlayer(audio, true);
