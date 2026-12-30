@@ -1400,6 +1400,12 @@
     return filtered;
   }
 
+  function resetRecordingView() {
+    $("#recordings-search").value = "";
+    state.recordingSort = { key: "started_at", direction: "desc" };
+    renderRecordings();
+  }
+
   function updateRecordingSelectionUi() {
     const visible = visibleRecordings();
     const selectable = visible.filter(recording =>
@@ -1957,6 +1963,7 @@
     $("#refresh-calls").addEventListener("click", () => loadCalls().catch(error => showToast(error.message, true)));
     $("#refresh-stats").addEventListener("click", () => loadStatistics().catch(error => showToast(error.message, true)));
     $("#recordings-search").addEventListener("input", renderRecordings);
+    $("#recordings-reset").addEventListener("click", resetRecordingView);
     $("#tab-recordings thead").addEventListener("click", event => {
       const button = event.target.closest("[data-recording-sort]");
       if (!button) return;

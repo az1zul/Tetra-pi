@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=recording-star-delete-28">
+  <link rel="stylesheet" href="/assets/app.css?v=recording-reset-29">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -337,6 +337,7 @@
             <div><h2>Recordings</h2><p class="muted small">Per-call MP3 archive · <strong id="recordings-total-size" class="recording-total-size">Total — MB</strong></p></div>
             <div class="toolbar-controls recording-toolbar-controls">
               <input id="recordings-search" class="search-input" placeholder="Search ISSI / GSSI" aria-label="Search recordings by ISSI or GSSI">
+              <button id="recordings-reset" class="quiet-button" type="button" title="Clear search and restore newest-first sorting">Reset</button>
               <label class="recording-age-control">Older than <input id="recordings-age-days" type="number" min="1" max="3650" step="1" value="7" inputmode="numeric"> days</label>
               <button id="recordings-select-older" class="quiet-button" type="button" title="Select completed recordings older than the entered number of days. Nothing is deleted until Delete selected is clicked.">Select older</button>
               <button id="refresh-recordings" class="quiet-button">Refresh</button>
@@ -353,6 +354,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=recording-star-delete-28" defer></script>
+  <script src="/assets/app.js?v=recording-reset-29" defer></script>
 </body>
 </html>

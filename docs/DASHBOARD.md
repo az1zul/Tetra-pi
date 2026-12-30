@@ -53,8 +53,9 @@ require LAN Admin access. Frequency retuning is rejected in multi-channel mode.
 Turning the waterfall display OFF does not stop the decoder or audio pipeline.
 
 The Recordings tab supports MP3 playback, GSSI/ISSI search, date/size sorting,
-stars, comments up to 500 characters, age-based selection, ZIP download, joining
-and deletion. Starred recordings can be selected and downloaded, but
+a Reset button that clears search and restores newest-first Time sorting, stars,
+comments up to 500 characters, age-based selection, ZIP download, joining and
+deletion. Starred recordings can be selected and downloaded, but
 **Delete selected** preserves them and reports how many were kept. Age selection
 selects completed recordings; it does not delete them. Joining is limited to 10
 files and requires FFmpeg.

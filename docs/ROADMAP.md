@@ -25,7 +25,7 @@ hardware validation or an operational policy.
 - [x] Receiver health, waterfall, calls, groups, users, statistics and recordings tabs, including live lock/stale, downlink/uplink frequency, encryption telemetry, and a side-by-side service/database summary with recording count and archive size.
 - [x] Filtered hourly receiver lock telemetry for LOCKED, STALE, NO LOCK and UNKNOWN.
 - [x] Call lifecycle storage without retaining raw decoded frames.
-- [x] Recording playback with on-demand audio loading, seeking, normalization, GSSI/ISSI search, date/size sorting, stars, 500-character comments, star-protected batch deletion, per-file/total size, custom older-than-days selection and a 10-file join limit.
+- [x] Recording playback with on-demand audio loading, seeking, normalization, GSSI/ISSI search with view reset, date/size sorting, stars, 500-character comments, star-protected batch deletion, per-file/total size, custom older-than-days selection and a 10-file join limit.
 - [x] Automatic GSSI discovery from `D-SETUP` with first/last seen tracking.
 - [x] Same-day NEW indicator, alias display, sorting, inline group editing and automatic REC enrollment for newly discovered GSSIs.
 - [x] REC selection remains editable in the group editor and feeds TTT export and the raw-recorder allowlist; atomic batch API support is retained.
