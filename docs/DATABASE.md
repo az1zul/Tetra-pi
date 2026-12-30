@@ -26,7 +26,7 @@ separately under the data directory.
 | unknown_sds_protocol_reference | TTT unknown-SDS-protocol reference data |
 | calls | Call lifecycle and decoded identity/network metadata; unique on source_call_id + started_at |
 | telive_network_context | Singleton network context: MCC, MNC, DLF, ULF and encryption option |
-| recordings | MP3 archive metadata and file path; nullable call_id references calls.id |
+| recordings | MP3 archive metadata, file path, star flag and comment; nullable call_id references calls.id |
 | telive_collector_state | Telive log inode and byte offset for incremental resume |
 | telive_recent_releases | Short-lived deduplication keys for repeated D-RELEASE events |
 
@@ -126,7 +126,9 @@ call event.
 
 The raw recorder writes completed MP3 metadata to recordings and stores the
 file under the recordings directory. Raw sources are stored separately under
-raw-recordings and are not rows in the recordings table.
+raw-recordings and are not rows in the recordings table. Each recording row
+also stores starred (0/1) and comment (TEXT, dashboard limit 500 characters).
+Migration adds these columns without rewriting existing recording rows.
 
 The current worker inserts new recording rows with call_id set to NULL. The
 dashboard makes a best-effort association to a call using GSSI and a matching

@@ -7,7 +7,9 @@
     authenticated: false, admin: false, groups: [], users: [], calls: [],
     selectedRecordingIds: new Set(),
     recordingStats: { count: 0, total_bytes: 0 },
-    recordings: [], slots: [], mccNames: [], overview: null, editingGroup: null, editingGroupInline: false,
+    recordings: [], recordingSort: { key: "started_at", direction: "desc" },
+    editingRecordingId: null, editingRecordingComment: "",
+    slots: [], mccNames: [], overview: null, editingGroup: null, editingGroupInline: false,
     groupSort: { key: "gssi", direction: "asc" },
     waterfallSource: null, waterfallEnabled: false, waterfallRuntimeControls: false,
     waterfallMulti: false, waterfallMinDb: null, waterfallMaxDb: null,
@@ -1354,12 +1356,48 @@
     });
   }
 
+  function recordingIdentity(recording) {
+    const file = recordingFileLabel(recording.file_name);
+    return {
+      file,
+      gssi: String(recording.gssi || file.gssi || ""),
+      issi: String(recording.from_issi || file.radioId || "")
+    };
+  }
+
+  function visibleRecordings() {
+    const query = $("#recordings-search").value.trim().toLowerCase();
+    const filtered = state.recordings.filter(recording => {
+      const identity = recordingIdentity(recording);
+      return !query || (identity.gssi + " " + identity.issi).toLowerCase().includes(query);
+    });
+    const { key, direction } = state.recordingSort;
+    const factor = direction === "desc" ? -1 : 1;
+    filtered.sort((a, b) => {
+      let comparison;
+      if (key === "size_bytes") {
+        comparison = Number(a.size_bytes || 0) - Number(b.size_bytes || 0);
+      } else {
+        comparison = Date.parse(String(a.started_at || "")) - Date.parse(String(b.started_at || ""));
+        if (!Number.isFinite(comparison)) comparison = String(a.started_at || "").localeCompare(String(b.started_at || ""));
+      }
+      if (comparison) return comparison * factor;
+      return Number(b.id) - Number(a.id);
+    });
+    return filtered;
+  }
+
   function updateRecordingSelectionUi() {
-    const selectable = state.recordings.filter(recording => String(recording.state || "complete").toLowerCase() === "complete");
+    const visible = visibleRecordings();
+    const selectable = visible.filter(recording =>
+      String(recording.state || "complete").toLowerCase() === "complete" && !recording.starred
+    );
     const selectedCount = state.selectedRecordingIds.size;
+    const selectedVisible = selectable.filter(recording => state.selectedRecordingIds.has(Number(recording.id))).length;
     const selectAll = $("#recordings-select-all");
     selectAll.checked = selectable.length > 0 && selectable.every(recording => state.selectedRecordingIds.has(Number(recording.id)));
-    selectAll.indeterminate = selectedCount > 0 && !selectAll.checked;
+    selectAll.disabled = selectable.length === 0;
+    selectAll.indeterminate = selectedVisible > 0 && !selectAll.checked;
     $("#recordings-selection-count").textContent = selectedCount + " selected";
     $("#recordings-download").disabled = selectedCount === 0;
     const joinDisabled = selectedCount === 0 || selectedCount > MAX_JOIN_RECORDINGS;
@@ -1368,6 +1406,7 @@
       ? "Join is limited to " + MAX_JOIN_RECORDINGS + " recordings; " + selectedCount + " are selected."
       : "Join at most " + MAX_JOIN_RECORDINGS + " recordings";
     $("#recordings-delete").disabled = selectedCount === 0 || !state.admin;
+    $("#recordings-delete-unstarred").disabled = !state.admin || !state.recordings.some(recording => !recording.starred);
   }
 
   function formatMegabytes(bytes) {
@@ -1379,8 +1418,8 @@
   function setAllRecordingSelections(checked) {
     state.selectedRecordingIds.clear();
     if (checked) {
-      state.recordings.forEach(recording => {
-        if (String(recording.state || "complete").toLowerCase() === "complete") {
+      visibleRecordings().forEach(recording => {
+        if (String(recording.state || "complete").toLowerCase() === "complete" && !recording.starred) {
           state.selectedRecordingIds.add(Number(recording.id));
         }
       });
@@ -1402,8 +1441,8 @@
     }
     const cutoff = Date.now() - days * 86400000;
     state.selectedRecordingIds.clear();
-    state.recordings.forEach(recording => {
-      if (String(recording.state || "complete").toLowerCase() !== "complete") return;
+    visibleRecordings().forEach(recording => {
+      if (String(recording.state || "complete").toLowerCase() !== "complete" || recording.starred) return;
       const started = Date.parse(String(recording.started_at || ""));
       if (Number.isFinite(started) && started < cutoff) {
         state.selectedRecordingIds.add(Number(recording.id));
@@ -1472,6 +1511,80 @@
     }
   }
 
+  async function toggleRecordingStar(recording) {
+    if (!state.admin) return;
+    const starred = !Boolean(recording.starred);
+    try {
+      await api("/api/recordings/" + encodeURIComponent(recording.id) + "/metadata", {
+        method: "PUT", body: JSON.stringify({ starred })
+      });
+      if (starred) state.selectedRecordingIds.delete(Number(recording.id));
+      showToast(starred ? "Rakaman ditanda bintang." : "Bintang rakaman dibuang.");
+      await loadRecordings();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  function openRecordingCommentEditor(recording) {
+    if (!state.admin) return;
+    state.editingRecordingId = Number(recording.id);
+    state.editingRecordingComment = String(recording.comment || "");
+    renderRecordings();
+    const textarea = $("#recordings-body [data-recording-comment-input]");
+    textarea?.closest("tr")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    textarea?.focus();
+  }
+
+  function cancelRecordingCommentEditor() {
+    state.editingRecordingId = null;
+    state.editingRecordingComment = "";
+    renderRecordings();
+  }
+
+  async function saveRecordingComment(event) {
+    event.preventDefault();
+    if (!state.admin) return;
+    const form = event.target.closest("[data-recording-comment-form]");
+    if (!form) return;
+    const textarea = form.querySelector("[data-recording-comment-input]");
+    const comment = textarea.value.trim();
+    if (comment.length > 500) {
+      showToast("Komen dihadkan kepada 500 aksara.", true);
+      return;
+    }
+    try {
+      await api("/api/recordings/" + encodeURIComponent(state.editingRecordingId) + "/metadata", {
+        method: "PUT", body: JSON.stringify({ comment })
+      });
+      state.editingRecordingId = null;
+      state.editingRecordingComment = "";
+      showToast(comment ? "Komen rakaman disimpan." : "Komen rakaman dikosongkan.");
+      await loadRecordings();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  async function deleteUnstarredRecordings() {
+    if (!state.admin) return;
+    const unstarred = state.recordings.filter(recording => !recording.starred);
+    if (!unstarred.length) return showToast("Tiada rakaman tanpa bintang untuk dipadam.");
+    const totalBytes = unstarred.reduce((sum, recording) => sum + Number(recording.size_bytes || 0), 0);
+    if (!confirm("Padam " + unstarred.length + " rakaman tanpa bintang (" +
+        formatMegabytes(totalBytes) + ")? Rakaman berbintang akan dikekalkan.")) return;
+    try {
+      const result = await api("/api/recordings/unstarred", { method: "DELETE" });
+      state.selectedRecordingIds.clear();
+      state.editingRecordingId = null;
+      showToast(result.deleted + " rakaman dipadam · " +
+        formatMegabytes(result.bytes_deleted) + " dibebaskan.");
+      await loadRecordings();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
   async function loadRecordings() {
     const [recordings, stats] = await Promise.all([
       api("/api/recordings?limit=5000"),
@@ -1480,21 +1593,49 @@
     state.recordings = recordings;
     state.recordingStats = stats;
     $("#recordings-total-size").textContent = "Total " +
-      formatMegabytes(stats.total_bytes) + " · " + stats.count + " files";
-    const availableIds = new Set(state.recordings.map(recording => Number(recording.id)));
+      formatMegabytes(stats.total_bytes) + " · " + stats.count + " files · " +
+      (stats.starred_count ?? state.recordings.filter(recording => recording.starred).length) + " starred";
+    const availableIds = new Set(state.recordings.filter(recording =>
+      String(recording.state || "complete").toLowerCase() === "complete" && !recording.starred
+    ).map(recording => Number(recording.id)));
     state.selectedRecordingIds = new Set(
       [...state.selectedRecordingIds].filter(id => availableIds.has(Number(id)))
     );
+    renderRecordings();
+  }
+
+  function renderRecordingCommentEditor(recording) {
+    return '<tr class="inline-editor-row recording-comment-row"><td colspan="10">' +
+      '<form class="recording-comment-form" data-recording-comment-form>' +
+      '<div class="recording-comment-heading"><strong>Comment for ' +
+      escapeHtml(recording.file_name || "recording " + recording.id) +
+      '</strong><button type="button" class="quiet-button" data-action="cancel-recording-comment">Cancel</button></div>' +
+      '<textarea data-recording-comment-input maxlength="500" rows="3" placeholder="What is this conversation about?">' +
+      escapeHtml(state.editingRecordingComment || "") + '</textarea>' +
+      '<div class="recording-comment-footer"><span class="muted small" data-recording-comment-count>' +
+      String((state.editingRecordingComment || "").length) +
+      ' / 500</span><button type="submit" class="primary">Save comment</button></div></form></td></tr>';
+  }
+
+  function renderRecordings() {
+    const filtered = visibleRecordings();
+    $$("#tab-recordings .recording-sort-button").forEach(button => {
+      const active = button.dataset.recordingSort === state.recordingSort.key;
+      button.querySelector(".sort-indicator").textContent = active
+        ? (state.recordingSort.direction === "asc" ? "▲" : "▼") : "";
+    });
+    const sortedByTime = state.recordingSort.key === "started_at";
     let lastDateKey = "";
-    $("#recordings-body").innerHTML = state.recordings.map(recording => {
+    $("#recordings-body").innerHTML = filtered.map(recording => {
       const stamp = frameTimeParts(recording.started_at);
-      const dateDivider = stamp.dateKey && stamp.dateKey !== lastDateKey
-        ? '<tr class="date-divider"><td colspan="8">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
+      const dateDivider = sortedByTime && stamp.dateKey && stamp.dateKey !== lastDateKey
+        ? '<tr class="date-divider"><td colspan="10">' + escapeHtml(stamp.dateLabel) + '</td></tr>'
         : "";
-      if (stamp.dateKey) lastDateKey = stamp.dateKey;
-      const file = recordingFileLabel(recording.file_name);
-      const gssi = String(recording.gssi || file.gssi || "");
-      const issi = String(recording.from_issi || file.radioId || "");
+      if (sortedByTime && stamp.dateKey) lastDateKey = stamp.dateKey;
+      const identity = recordingIdentity(recording);
+      const file = identity.file;
+      const gssi = identity.gssi;
+      const issi = identity.issi;
       const user = state.users.find(item =>
         String(item.issi) === issi &&
         (!item.gssi || String(item.gssi) === gssi) &&
@@ -1506,12 +1647,21 @@
         (!file.mcc || String(item.mcc) === file.mcc) &&
         (!file.mnc || String(item.mnc) === file.mnc)
       );
-      const selectable = String(recording.state || "complete").toLowerCase() === "complete";
+      const starred = Boolean(recording.starred);
+      const selectable = String(recording.state || "complete").toLowerCase() === "complete" && !starred;
       const checked = state.selectedRecordingIds.has(Number(recording.id)) ? " checked" : "";
-      return dateDivider +
-        '<tr><td class="recording-select-cell"><input type="checkbox" data-recording-select value="' +
+      const comment = String(recording.comment || "").trim();
+      const commentPreview = comment.replace(/\s+/g, " ");
+      const adminDisabled = state.admin ? "" : " disabled";
+      const row = dateDivider +
+        '<tr class="' + (starred ? "recording-starred" : "") + '"><td class="recording-select-cell"><input type="checkbox" data-recording-select value="' +
         escapeHtml(recording.id) + '"' + checked + (selectable ? "" : " disabled") +
-        ' aria-label="Select recording ' + escapeHtml(file.title) + '"></td><td><time class="frame-time" datetime="' +
+        (starred ? ' title="Remove the star before selecting this recording"' : "") +
+        ' aria-label="Select recording ' + escapeHtml(file.title) + '"></td>' +
+        '<td class="recording-star-cell"><button type="button" class="recording-star-button ' + (starred ? "active" : "") +
+        '" data-action="toggle-recording-star" data-recording-id="' + escapeHtml(recording.id) + '" ' + (state.admin ? "" : "disabled ") +
+        'aria-pressed="' + (starred ? "true" : "false") + '" title="' + (starred ? "Remove star" : "Star recording") +
+        '">' + (starred ? "★" : "☆") + '</button></td><td><time class="frame-time" datetime="' +
         escapeHtml(recording.started_at || "") + '" title="' + escapeHtml(stamp.tooltip) +
         '" aria-label="' + escapeHtml(stamp.tooltip) + '">' + escapeHtml(stamp.time) + '</time></td>' +
         recordingIdentityCell(issi, user?.label) +
@@ -1519,7 +1669,11 @@
         '<td data-recording-duration>' + escapeHtml(formatAudioTime(recording.duration_seconds)) +
         '</td><td class="recording-size">' + escapeHtml(formatMegabytes(recording.size_bytes)) +
         '</td><td><span class="recording-file-name" title="' + escapeHtml(file.title) + '">' +
-        escapeHtml(file.label) + '</span></td><td>' +
+        escapeHtml(file.label) + '</span></td><td class="recording-comment-cell">' +
+        '<button type="button" class="recording-comment-button ' + (comment ? "has-comment" : "") +
+        '" data-action="edit-recording-comment" data-recording-id="' + escapeHtml(recording.id) + '"' + adminDisabled + ' title="' +
+        escapeHtml(comment || "Click to add a comment") + '">' +
+        escapeHtml(commentPreview || "Add comment") + '</button></td><td>' +
         '<div class="recording-player"><button type="button" class="recording-play-button" data-recording-play ' +
         'aria-label="Play recording" title="Play recording"><span aria-hidden="true">▶</span></button>' +
         '<div class="recording-player-track"><input class="recording-seek" data-recording-seek type="range" ' +
@@ -1529,10 +1683,15 @@
         '<audio class="recording-audio" preload="metadata" data-duration="' +
         escapeHtml(recording.duration_seconds ?? "") + '" src="/api/recordings/' +
         encodeURIComponent(recording.id) + '/audio"></audio></div></td></tr>';
+      return row + (state.editingRecordingId === Number(recording.id)
+        ? renderRecordingCommentEditor(recording) : "");
     }).join("");
     wireRecordingPlayers();
     updateRecordingSelectionUi();
-    $("#recordings-empty").classList.toggle("hidden", state.recordings.length > 0);
+    $("#recordings-empty").classList.toggle("hidden", filtered.length > 0);
+    $("#recordings-empty").textContent = state.recordings.length
+      ? "Tiada rakaman sepadan dengan carian ISSI / GSSI."
+      : "Belum ada rakaman MP3. Pilihan REC boleh ditukar melalui Edit pada tab Groups.";
   }
 
   async function loadTab(tab) {
@@ -1794,7 +1953,32 @@
     $("#call-type-filter").addEventListener("change", renderCalls);
     $("#refresh-calls").addEventListener("click", () => loadCalls().catch(error => showToast(error.message, true)));
     $("#refresh-stats").addEventListener("click", () => loadStatistics().catch(error => showToast(error.message, true)));
+    $("#recordings-search").addEventListener("input", renderRecordings);
+    $("#tab-recordings thead").addEventListener("click", event => {
+      const button = event.target.closest("[data-recording-sort]");
+      if (!button) return;
+      const key = button.dataset.recordingSort;
+      if (state.recordingSort.key === key) {
+        state.recordingSort.direction = state.recordingSort.direction === "asc" ? "desc" : "asc";
+      } else {
+        state.recordingSort = { key, direction: key === "started_at" ? "desc" : "asc" };
+      }
+      renderRecordings();
+    });
     $("#recordings-body").addEventListener("click", event => {
+      const actionButton = event.target.closest("[data-action]");
+      if (actionButton) {
+        const id = Number(actionButton.dataset.recordingId);
+        const recording = state.recordings.find(item => Number(item.id) === id);
+        if (actionButton.dataset.action === "toggle-recording-star" && recording) {
+          toggleRecordingStar(recording);
+        } else if (actionButton.dataset.action === "edit-recording-comment" && recording) {
+          openRecordingCommentEditor(recording);
+        } else if (actionButton.dataset.action === "cancel-recording-comment") {
+          cancelRecordingCommentEditor();
+        }
+        return;
+      }
       const button = event.target.closest("[data-recording-play]");
       if (!button) return;
       const audio = button.closest("tr")?.querySelector(".recording-audio");
@@ -1816,7 +2000,17 @@
         audio.pause();
       }
     });
+    $("#recordings-body").addEventListener("submit", event => {
+      if (event.target.matches("[data-recording-comment-form]")) saveRecordingComment(event);
+    });
     $("#recordings-body").addEventListener("input", event => {
+      const comment = event.target.closest("[data-recording-comment-input]");
+      if (comment) {
+        state.editingRecordingComment = comment.value;
+        const counter = comment.closest("form")?.querySelector("[data-recording-comment-count]");
+        if (counter) counter.textContent = comment.value.length + " / 500";
+        return;
+      }
       const seek = event.target.closest("[data-recording-seek]");
       if (!seek) return;
       const audio = seek.closest("tr")?.querySelector(".recording-audio");
@@ -1838,6 +2032,7 @@
     $("#recordings-join").addEventListener("click", () =>
       downloadRecordingBatch("/api/recordings/join", "tetra-pi-joined.mp3", "Audio gabungan dimuat turun (rakaman lama dahulu)."));
     $("#recordings-delete").addEventListener("click", deleteSelectedRecordings);
+    $("#recordings-delete-unstarred").addEventListener("click", deleteUnstarredRecordings);
     $("#recordings-select-older").addEventListener("click", selectRecordingsOlderThanDays);
     $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
 

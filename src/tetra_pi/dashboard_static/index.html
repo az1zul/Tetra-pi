@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=overview-layout-25">
+  <link rel="stylesheet" href="/assets/app.css?v=recording-metadata-26">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -336,14 +336,15 @@
           <div class="toolbar">
             <div><h2>Recordings</h2><p class="muted small">Per-call MP3 archive · <strong id="recordings-total-size" class="recording-total-size">Total — MB</strong></p></div>
             <div class="toolbar-controls recording-toolbar-controls">
+              <input id="recordings-search" class="search-input" placeholder="Search ISSI / GSSI" aria-label="Search recordings by ISSI or GSSI">
               <label class="recording-age-control">Older than <input id="recordings-age-days" type="number" min="1" max="3650" step="1" value="7" inputmode="numeric"> days</label>
               <button id="recordings-select-older" class="quiet-button" type="button" title="Select completed recordings older than the entered number of days. Nothing is deleted until Delete selected is clicked.">Select older</button>
               <button id="refresh-recordings" class="quiet-button">Refresh</button>
             </div>
           </div>
-          <div class="recording-bulk-toolbar"><label class="recording-select-all"><input id="recordings-select-all" type="checkbox"> Select all</label><span id="recordings-selection-count" class="muted small">0 selected</span><div class="recording-bulk-actions"><button id="recordings-download" class="quiet-button" disabled>Download selected</button><button id="recordings-join" class="quiet-button" disabled title="Join at most 10 recordings">Join selected (max 10)</button><button id="recordings-delete" class="danger-button" disabled>Delete selected</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th class="recording-select-cell"></th><th>Time</th><th>ISSI</th><th>GSSI</th><th>Duration</th><th>Size (MB)</th><th>File</th><th>Audio</th></tr></thead><tbody id="recordings-body"></tbody></table></div>
-          <div id="recordings-empty" class="empty-state">Belum ada rakaman MP3. Pilihan REC boleh ditukar melalui Edit pada tab Groups.</div>
+          <div class="recording-bulk-toolbar"><label class="recording-select-all"><input id="recordings-select-all" type="checkbox"> Select all unstarred</label><span id="recordings-selection-count" class="muted small">0 selected</span><div class="recording-bulk-actions"><button id="recordings-download" class="quiet-button" disabled>Download selected</button><button id="recordings-join" class="quiet-button" disabled title="Join at most 10 recordings">Join selected (max 10)</button><button id="recordings-delete" class="danger-button" disabled>Delete selected</button><button id="recordings-delete-unstarred" class="danger-button" disabled>Delete unstarred</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th class="recording-select-cell"></th><th class="recording-star-cell">Star</th><th><button class="recording-sort-button" data-recording-sort="started_at">Time<span class="sort-indicator">▼</span></button></th><th>ISSI</th><th>GSSI</th><th>Duration</th><th><button class="recording-sort-button" data-recording-sort="size_bytes">Size (MB)<span class="sort-indicator"></span></button></th><th>File</th><th>Comment</th><th>Audio</th></tr></thead><tbody id="recordings-body"></tbody></table></div>
+          <div id="recordings-empty" class="empty-state">Belum ada rakaman MP3 sepadan. Pilihan REC boleh ditukar melalui Edit pada tab Groups.</div>
         </div>
       </section>
 
@@ -352,6 +353,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=overview-layout-25" defer></script>
+  <script src="/assets/app.js?v=recording-metadata-26" defer></script>
 </body>
 </html>

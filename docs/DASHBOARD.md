@@ -52,13 +52,15 @@ stream. Runtime changes to waterfall enablement, frequency, gain and PPM
 require LAN Admin access. Frequency retuning is rejected in multi-channel mode.
 Turning the waterfall display OFF does not stop the decoder or audio pipeline.
 
-The Recordings tab supports MP3 playback, age-based selection, ZIP download,
-joining and deletion. Age selection selects completed recordings; it does not
-delete them. Joining is limited to 10 files and requires FFmpeg. Playback,
-download and joining require login. Deletion requires LAN Admin. Recording
-paths are resolved and checked to remain under the configured recordings
-directory; playback/download/join accept MP3 files only. The API list limit is
-5,000 rows.
+The Recordings tab supports MP3 playback, GSSI/ISSI search, date/size sorting,
+stars, comments up to 500 characters, age-based selection, ZIP download, joining
+and deletion. Starred recordings are protected from batch selection and
+**Delete unstarred**. Age selection selects completed, unstarred recordings; it
+does not delete them. Joining is limited to 10 files and requires FFmpeg.
+Playback, download and joining require login. Metadata changes and deletion
+require LAN Admin. Recording paths are resolved and checked to remain under the
+configured recordings directory; playback/download/join accept MP3 files only.
+The API list limit is 5,000 rows.
 
 ## Authentication and roles
 

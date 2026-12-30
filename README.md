@@ -12,7 +12,7 @@ This release includes:
 - Automatic GSSI discovery and REC enrollment from `D-SETUP`, last-seen tracking, NEW indicators, inline editing and sorting.
 - TTT-compatible GSSI, SSI, REC GSSI, MCC, status-code and unknown-protocol import/export.
 - Dual-usage stereo playback, normalized recording archives and steady real-time Icecast output pacing.
-- Recording archive sizes, older-than-days selection and a bounded 10-file join operation.
+- Recording archive search, sorting, stars, comments, sizes, older-than-days selection and a bounded 10-file join operation.
 - Repeatable Telive raw ACELP recorder integration, dashboard memory protection, bounded logs and automated tests.
 
 ## Quick start

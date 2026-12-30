@@ -107,6 +107,11 @@ class RecordingJoinInput(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=10)
 
 
+class RecordingMetadataInput(BaseModel):
+    starred: bool | None = None
+    comment: str | None = Field(default=None, max_length=500)
+
+
 class UserInput(BaseModel):
     issi: str = Field(pattern=r"^[0-9]{1,12}$")
     gssi: str = Field(pattern=r"^[0-9]{1,12}$")
@@ -431,11 +436,13 @@ def waterfall_stream(request: Request) -> StreamingResponse:
 def _recording_storage_stats() -> dict[str, int]:
     with sqlite3.connect(DB_PATH) as connection:
         rows = connection.execute(
-            "SELECT file_path, size_bytes FROM recordings"
+            "SELECT file_path, size_bytes, starred FROM recordings"
         ).fetchall()
     total_bytes = 0
     missing = 0
-    for file_path, stored_size in rows:
+    starred_count = 0
+    for file_path, stored_size, starred in rows:
+        starred_count += int(bool(starred))
         path = Path(str(file_path)).resolve()
         try:
             path.relative_to(RECORDINGS_DIR)
@@ -443,7 +450,12 @@ def _recording_storage_stats() -> dict[str, int]:
         except (OSError, ValueError):
             missing += 1
             total_bytes += int(stored_size or 0)
-    return {"count": len(rows), "total_bytes": total_bytes, "missing_count": missing}
+    return {
+        "count": len(rows),
+        "total_bytes": total_bytes,
+        "missing_count": missing,
+        "starred_count": starred_count,
+    }
 
 
 @app.get("/api/overview")
@@ -888,6 +900,69 @@ def delete_recordings(payload: RecordingBatchInput, request: Request) -> dict[st
     for path in paths:
         path.unlink(missing_ok=True)
     return {"deleted": len(rows)}
+
+
+@app.delete("/api/recordings/unstarred")
+def delete_unstarred_recordings(request: Request) -> dict[str, int]:
+    _require_lan_admin(request)
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            "SELECT id, file_path, size_bytes FROM recordings WHERE starred=0"
+        ).fetchall()
+        connection.executemany(
+            "DELETE FROM recordings WHERE id=?",
+            [(int(row["id"]),) for row in rows],
+        )
+    deleted_bytes = 0
+    for row in rows:
+        path = Path(str(row["file_path"])).resolve()
+        try:
+            path.relative_to(RECORDINGS_DIR)
+        except ValueError:
+            continue
+        try:
+            deleted_bytes += path.stat().st_size
+            path.unlink(missing_ok=True)
+        except OSError:
+            deleted_bytes += int(row["size_bytes"] or 0)
+    return {"deleted": len(rows), "bytes_deleted": deleted_bytes}
+
+
+@app.put("/api/recordings/{recording_id}/metadata")
+def update_recording_metadata(
+    recording_id: int, payload: RecordingMetadataInput, request: Request
+) -> dict[str, Any]:
+    _require_lan_admin(request)
+    if payload.starred is None and payload.comment is None:
+        raise HTTPException(status_code=422, detail="Sertakan starred atau comment.")
+    comment = payload.comment
+    if comment is not None:
+        comment = comment.replace("\r\n", "\n").replace("\r", "\n").strip()
+    with sqlite3.connect(DB_PATH) as connection:
+        connection.row_factory = sqlite3.Row
+        if connection.execute(
+            "SELECT 1 FROM recordings WHERE id=?", (recording_id,)
+        ).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Rakaman tidak dijumpai.")
+        if payload.starred is not None:
+            connection.execute(
+                "UPDATE recordings SET starred=? WHERE id=?",
+                (int(payload.starred), recording_id),
+            )
+        if comment is not None:
+            connection.execute(
+                "UPDATE recordings SET comment=? WHERE id=?",
+                (comment, recording_id),
+            )
+        row = connection.execute(
+            "SELECT starred, comment FROM recordings WHERE id=?", (recording_id,)
+        ).fetchone()
+    return {
+        "id": recording_id,
+        "starred": bool(row["starred"]),
+        "comment": row["comment"],
+    }
 
 
 @app.get("/api/recordings/{recording_id}/audio")

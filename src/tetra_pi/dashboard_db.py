@@ -138,6 +138,8 @@ CREATE TABLE IF NOT EXISTS recordings (
     duration_seconds REAL,
     size_bytes INTEGER,
     state TEXT NOT NULL DEFAULT 'complete',
+    starred INTEGER NOT NULL DEFAULT 0 CHECK(starred IN (0, 1)),
+    comment TEXT NOT NULL DEFAULT '',
     FOREIGN KEY(call_id) REFERENCES calls(id) ON DELETE SET NULL
 );
 
@@ -205,6 +207,19 @@ def initialize_database(
                 if column not in context_columns:
                     connection.execute(
                         f"ALTER TABLE telive_network_context ADD COLUMN {column} {column_type}"
+                    )
+            recording_columns = {
+                row[1] for row in connection.execute(
+                    "PRAGMA table_info(recordings)"
+                ).fetchall()
+            }
+            for column, column_type in (
+                ("starred", "INTEGER NOT NULL DEFAULT 0"),
+                ("comment", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if column not in recording_columns:
+                    connection.execute(
+                        f"ALTER TABLE recordings ADD COLUMN {column} {column_type}"
                     )
             # Existing installations have historical calls but never populated
             # groups.last_seen. Recover the newest known observation once.
