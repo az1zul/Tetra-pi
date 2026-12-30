@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=recording-playback-27">
+  <link rel="stylesheet" href="/assets/app.css?v=recording-star-delete-28">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -342,7 +342,7 @@
               <button id="refresh-recordings" class="quiet-button">Refresh</button>
             </div>
           </div>
-          <div class="recording-bulk-toolbar"><label class="recording-select-all"><input id="recordings-select-all" type="checkbox"> Select all unstarred</label><span id="recordings-selection-count" class="muted small">0 selected</span><div class="recording-bulk-actions"><button id="recordings-download" class="quiet-button" disabled>Download selected</button><button id="recordings-join" class="quiet-button" disabled title="Join at most 10 recordings">Join selected (max 10)</button><button id="recordings-delete" class="danger-button" disabled>Delete selected</button><button id="recordings-delete-unstarred" class="danger-button" disabled>Delete unstarred</button></div></div>
+          <div class="recording-bulk-toolbar"><label class="recording-select-all"><input id="recordings-select-all" type="checkbox"> Select all</label><span id="recordings-selection-count" class="muted small">0 selected</span><div class="recording-bulk-actions"><button id="recordings-download" class="quiet-button" disabled>Download selected</button><button id="recordings-join" class="quiet-button" disabled title="Join at most 10 recordings">Join selected (max 10)</button><button id="recordings-delete" class="danger-button" disabled title="Starred recordings are kept when deleting selected recordings">Delete selected</button></div></div>
           <div class="table-wrap"><table><thead><tr><th class="recording-select-cell"></th><th class="recording-star-cell">Star</th><th><button class="recording-sort-button" data-recording-sort="started_at">Time<span class="sort-indicator">▼</span></button></th><th>ISSI</th><th>GSSI</th><th>Duration</th><th><button class="recording-sort-button" data-recording-sort="size_bytes">Size (MB)<span class="sort-indicator"></span></button></th><th>File</th><th>Comment</th><th>Audio</th></tr></thead><tbody id="recordings-body"></tbody></table></div>
           <div id="recordings-empty" class="empty-state">Belum ada rakaman MP3 sepadan. Pilihan REC boleh ditukar melalui Edit pada tab Groups.</div>
         </div>
@@ -353,6 +353,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=recording-playback-27" defer></script>
+  <script src="/assets/app.js?v=recording-star-delete-28" defer></script>
 </body>
 </html>

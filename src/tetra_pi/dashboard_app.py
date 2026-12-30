@@ -796,7 +796,7 @@ def _selected_recording_rows(ids: list[int]) -> list[sqlite3.Row]:
     with sqlite3.connect(DB_PATH) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
-            f"SELECT id, file_path, format, started_at, state FROM recordings WHERE id IN ({placeholders})",
+            f"SELECT id, file_path, format, started_at, state, starred FROM recordings WHERE id IN ({placeholders})",
             selected_ids,
         ).fetchall()
     if len(rows) != len(selected_ids):
@@ -894,12 +894,18 @@ def join_recordings(payload: RecordingJoinInput, request: Request) -> FileRespon
 def delete_recordings(payload: RecordingBatchInput, request: Request) -> dict[str, int]:
     _require_lan_admin(request)
     rows = _selected_recording_rows(payload.ids)
-    paths = [Path(str(row["file_path"])).resolve() for row in rows]
+    deletable_rows = [row for row in rows if not bool(row["starred"])]
+    paths = [Path(str(row["file_path"])).resolve() for row in deletable_rows]
     with sqlite3.connect(DB_PATH) as connection:
-        connection.executemany("DELETE FROM recordings WHERE id=?", [(int(row["id"]),) for row in rows])
+        connection.executemany(
+            "DELETE FROM recordings WHERE id=?", [(int(row["id"]),) for row in deletable_rows]
+        )
     for path in paths:
         path.unlink(missing_ok=True)
-    return {"deleted": len(rows)}
+    return {
+        "deleted": len(deletable_rows),
+        "preserved": len(rows) - len(deletable_rows),
+    }
 
 
 @app.delete("/api/recordings/unstarred")

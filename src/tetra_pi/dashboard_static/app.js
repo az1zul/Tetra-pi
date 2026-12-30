@@ -1403,7 +1403,7 @@
   function updateRecordingSelectionUi() {
     const visible = visibleRecordings();
     const selectable = visible.filter(recording =>
-      String(recording.state || "complete").toLowerCase() === "complete" && !recording.starred
+      String(recording.state || "complete").toLowerCase() === "complete"
     );
     const selectedCount = state.selectedRecordingIds.size;
     const selectedVisible = selectable.filter(recording => state.selectedRecordingIds.has(Number(recording.id))).length;
@@ -1419,7 +1419,6 @@
       ? "Join is limited to " + MAX_JOIN_RECORDINGS + " recordings; " + selectedCount + " are selected."
       : "Join at most " + MAX_JOIN_RECORDINGS + " recordings";
     $("#recordings-delete").disabled = selectedCount === 0 || !state.admin;
-    $("#recordings-delete-unstarred").disabled = !state.admin || !state.recordings.some(recording => !recording.starred);
   }
 
   function formatMegabytes(bytes) {
@@ -1432,7 +1431,7 @@
     state.selectedRecordingIds.clear();
     if (checked) {
       visibleRecordings().forEach(recording => {
-        if (String(recording.state || "complete").toLowerCase() === "complete" && !recording.starred) {
+        if (String(recording.state || "complete").toLowerCase() === "complete") {
           state.selectedRecordingIds.add(Number(recording.id));
         }
       });
@@ -1455,7 +1454,7 @@
     const cutoff = Date.now() - days * 86400000;
     state.selectedRecordingIds.clear();
     visibleRecordings().forEach(recording => {
-      if (String(recording.state || "complete").toLowerCase() !== "complete" || recording.starred) return;
+      if (String(recording.state || "complete").toLowerCase() !== "complete") return;
       const started = Date.parse(String(recording.started_at || ""));
       if (Number.isFinite(started) && started < cutoff) {
         state.selectedRecordingIds.add(Number(recording.id));
@@ -1510,14 +1509,26 @@
   async function deleteSelectedRecordings() {
     const ids = [...state.selectedRecordingIds];
     if (!ids.length || !state.admin) return;
-    if (!confirm("Padam " + ids.length + " rakaman terpilih? Fail audio ini tidak boleh dipulihkan.")) return;
+    const selected = state.recordings.filter(recording => ids.includes(Number(recording.id)));
+    const starredCount = selected.filter(recording => recording.starred).length;
+    const deletableCount = ids.length - starredCount;
+    if (!deletableCount) {
+      showToast(starredCount + " rakaman berbintang dikekalkan. Tiada rakaman dipadam.");
+      return;
+    }
+    const preservedNote = starredCount
+      ? " " + starredCount + " rakaman berbintang akan dikekalkan."
+      : "";
+    if (!confirm("Padam " + deletableCount + " rakaman terpilih? Fail audio ini tidak boleh dipulihkan." + preservedNote)) return;
     try {
       const result = await api("/api/recordings", {
         method: "DELETE",
         body: JSON.stringify({ ids })
       });
       state.selectedRecordingIds.clear();
-      showToast(result.deleted + " rakaman dipadam.");
+      const preserved = Number(result.preserved || 0);
+      showToast(result.deleted + " rakaman dipadam" +
+        (preserved ? " · " + preserved + " berbintang dikekalkan." : "."));
       await loadRecordings();
     } catch (error) {
       showToast(error.message, true);
@@ -1531,7 +1542,6 @@
       await api("/api/recordings/" + encodeURIComponent(recording.id) + "/metadata", {
         method: "PUT", body: JSON.stringify({ starred })
       });
-      if (starred) state.selectedRecordingIds.delete(Number(recording.id));
       showToast(starred ? "Rakaman ditanda bintang." : "Bintang rakaman dibuang.");
       await loadRecordings();
     } catch (error) {
@@ -1579,25 +1589,6 @@
     }
   }
 
-  async function deleteUnstarredRecordings() {
-    if (!state.admin) return;
-    const unstarred = state.recordings.filter(recording => !recording.starred);
-    if (!unstarred.length) return showToast("Tiada rakaman tanpa bintang untuk dipadam.");
-    const totalBytes = unstarred.reduce((sum, recording) => sum + Number(recording.size_bytes || 0), 0);
-    if (!confirm("Padam " + unstarred.length + " rakaman tanpa bintang (" +
-        formatMegabytes(totalBytes) + ")? Rakaman berbintang akan dikekalkan.")) return;
-    try {
-      const result = await api("/api/recordings/unstarred", { method: "DELETE" });
-      state.selectedRecordingIds.clear();
-      state.editingRecordingId = null;
-      showToast(result.deleted + " rakaman dipadam · " +
-        formatMegabytes(result.bytes_deleted) + " dibebaskan.");
-      await loadRecordings();
-    } catch (error) {
-      showToast(error.message, true);
-    }
-  }
-
   async function loadRecordings() {
     const [recordings, stats] = await Promise.all([
       api("/api/recordings?limit=5000"),
@@ -1609,7 +1600,7 @@
       formatMegabytes(stats.total_bytes) + " · " + stats.count + " files · " +
       (stats.starred_count ?? state.recordings.filter(recording => recording.starred).length) + " starred";
     const availableIds = new Set(state.recordings.filter(recording =>
-      String(recording.state || "complete").toLowerCase() === "complete" && !recording.starred
+      String(recording.state || "complete").toLowerCase() === "complete"
     ).map(recording => Number(recording.id)));
     state.selectedRecordingIds = new Set(
       [...state.selectedRecordingIds].filter(id => availableIds.has(Number(id)))
@@ -1661,7 +1652,7 @@
         (!file.mnc || String(item.mnc) === file.mnc)
       );
       const starred = Boolean(recording.starred);
-      const selectable = String(recording.state || "complete").toLowerCase() === "complete" && !starred;
+      const selectable = String(recording.state || "complete").toLowerCase() === "complete";
       const checked = state.selectedRecordingIds.has(Number(recording.id)) ? " checked" : "";
       const comment = String(recording.comment || "").trim();
       const commentPreview = comment.replace(/\s+/g, " ");
@@ -1669,7 +1660,6 @@
       const row = dateDivider +
         '<tr class="' + (starred ? "recording-starred" : "") + '"><td class="recording-select-cell"><input type="checkbox" data-recording-select value="' +
         escapeHtml(recording.id) + '"' + checked + (selectable ? "" : " disabled") +
-        (starred ? ' title="Remove the star before selecting this recording"' : "") +
         ' aria-label="Select recording ' + escapeHtml(file.title) + '"></td>' +
         '<td class="recording-star-cell"><button type="button" class="recording-star-button ' + (starred ? "active" : "") +
         '" data-action="toggle-recording-star" data-recording-id="' + escapeHtml(recording.id) + '" ' + (state.admin ? "" : "disabled ") +
@@ -2052,7 +2042,6 @@
     $("#recordings-join").addEventListener("click", () =>
       downloadRecordingBatch("/api/recordings/join", "tetra-pi-joined.mp3", "Audio gabungan dimuat turun (rakaman lama dahulu)."));
     $("#recordings-delete").addEventListener("click", deleteSelectedRecordings);
-    $("#recordings-delete-unstarred").addEventListener("click", deleteUnstarredRecordings);
     $("#recordings-select-older").addEventListener("click", selectRecordingsOlderThanDays);
     $("#refresh-recordings").addEventListener("click", () => loadRecordings().catch(error => showToast(error.message, true)));
 
