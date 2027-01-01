@@ -717,19 +717,16 @@ def calls(
                 if raw_id and raw_id == gssi:
                     label = group_label
                 elif raw_id:
-                    user_query = """
-                        SELECT DISTINCT label FROM radio_users
-                        WHERE issi=? AND (? IS NULL OR mcc=?)
-                          AND (? IS NULL OR mnc=?)
-                          AND (? IS NULL OR gssi=?)
-                    """
-                    matches = connection.execute(
-                        user_query,
-                        (raw_id, mcc, mcc, mnc, mnc, gssi, gssi),
-                    ).fetchall()
-                    labels = {entry["label"] for entry in matches if entry["label"]}
-                    if len(labels) == 1:
-                        label = next(iter(labels))
+                    match = connection.execute(
+                        """
+                        SELECT label FROM radio_users
+                        WHERE issi=? AND label<>''
+                        ORDER BY rowid LIMIT 1
+                        """,
+                        (raw_id,),
+                    ).fetchone()
+                    if match:
+                        label = match["label"]
                 item[f"{field_name}_label"] = label
             result.append(item)
     return result

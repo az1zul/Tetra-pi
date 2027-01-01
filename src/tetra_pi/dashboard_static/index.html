@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090b12">
   <title>Tetra-pi Monitor</title>
-  <link rel="stylesheet" href="/assets/app.css?v=recording-reset-29">
+  <link rel="stylesheet" href="/assets/app.css?v=issi-global-alias-30">
 </head>
 <body>
   <div id="login-screen" class="login-screen hidden">
@@ -292,14 +292,14 @@
       <section id="tab-users" class="tab-panel">
         <div class="panel">
           <div class="toolbar">
-            <div><h2>Users</h2><p class="muted small">Radio identities · TTT ISSI format</p></div>
+            <div><h2>Users</h2><p class="muted small">ISSI identities · global alias · TTT GSSI mappings</p></div>
             <div class="toolbar-controls">
               <input id="user-search" class="search-input" placeholder="Filter ISSI / label">
               <button class="primary" id="add-user-button">+ Add user</button>
             </div>
           </div>
           <div class="table-wrap">
-            <table><thead><tr><th>ISSI</th><th>Last seen</th><th>GSSI</th><th>MCC</th><th>MNC</th><th>Name</th><th>Actions</th></tr></thead>
+            <table><thead><tr><th>ISSI</th><th>Last seen</th><th title="TTT mapping group; the alias is global per ISSI">GSSI (TTT)</th><th>MCC</th><th>MNC</th><th>Alias (global)</th><th>Actions</th></tr></thead>
             <tbody id="users-body"></tbody></table>
           </div>
           <div id="users-empty" class="empty-state">Belum ada user. Import TETRA_SSI.txt atau tambah radio ID baharu.</div>
@@ -311,7 +311,7 @@
             <label>GSSI<input name="gssi" required inputmode="numeric"></label>
             <label>MCC<input name="mcc" value="502" required inputmode="numeric"></label>
             <label>MNC<input name="mnc" value="321" required inputmode="numeric"></label>
-            <label>Name / Label<input name="label" maxlength="30"></label>
+            <label>ISSI alias (global)<input name="label" maxlength="30"></label>
             <label>Last seen<input name="last_seen" placeholder="DD/MM/YYYY hh:mm:ss AM"></label>
             <div class="form-actions"><button type="submit" class="primary">Save user</button><span id="user-form-message" class="muted small"></span></div>
           </form>
@@ -354,6 +354,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/assets/app.js?v=recording-reset-29" defer></script>
+  <script src="/assets/app.js?v=issi-global-alias-30" defer></script>
 </body>
 </html>

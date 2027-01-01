@@ -120,7 +120,10 @@ lockout settings.
 
 The Users table is maintained through dashboard edits and TTT SSI imports.
 The event collector does not automatically create radio_users rows from every
-call event.
+call event. radio_users stores TTT ISSI-to-GSSI/MCC/MNC mappings, while the
+alias is synchronized globally by ISSI across every mapping row. Initialization
+repairs older conflicting aliases deterministically without changing the schema;
+call and recording alias lookup uses ISSI alone.
 
 ## Recording metadata and files
 

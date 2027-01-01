@@ -70,6 +70,31 @@ GSSI yang sama diterima semula, hanya `last_seen` dikemas kini; alias, priority
 dan pilihan lockout pengguna tidak ditimpa. Group automatik yang dipadam boleh
 dicipta semula jika `D-SETUP` yang sama diterima lagi.
 
+## ISSI, GSSI dan alias global
+
+Fail TTT TETRA_SSI.txt menggunakan enam medan:
+
+    ISSI;GSSI;MCC;MNC;Alias;Last seen
+
+Dalam format tersebut, GSSI ialah pemetaan kumpulan TTT bagi ISSI, bukan
+identiti kedua bagi radio. Sebab itu satu ISSI boleh mempunyai beberapa baris
+apabila ia dipetakan kepada beberapa GSSI. Lajur **GSSI (TTT)** dalam tab Users
+memaparkan pemetaan itu supaya data kekal serasi dengan import dan export TTT.
+
+Alias pula ialah sifat global bagi ISSI. Menyimpan alias melalui dashboard atau
+mengimport TETRA_SSI.txt mengemas kini alias untuk semua baris pemetaan ISSI
+yang sama. Panggilan, timeslot dan rakaman menggunakan alias tersebut
+berdasarkan ISSI tanpa memerlukan GSSI, MCC atau MNC baris tersebut sepadan.
+Jika fail import mengandungi beberapa alias bukan kosong untuk ISSI yang sama,
+nilai bukan kosong terakhir dalam fail digunakan. Jika alias dikosongkan,
+semua pemetaan bagi ISSI tersebut dikosongkan.
+
+Semasa startup, pangkalan data lama diselaraskan tanpa menukar skema. Jika satu
+ISSI mempunyai alias bercanggah, alias daripada pemetaan dengan last_seen
+terbaharu dijadikan nilai global; jika tarikh sama atau tidak dapat dibaca,
+baris yang terkemudian menjadi penentu. Selepas migrasi, mengedit alias pada
+mana-mana baris akan mengemas kini semua pemetaan ISSI tersebut.
+
 ## REC
 
 Kolum REC tidak dipaparkan dalam jadual utama. Nilai REC masih disimpan dalam

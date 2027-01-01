@@ -1020,7 +1020,7 @@
       '<label>GSSI<input name="gssi" required inputmode="numeric" value="' + escapeHtml(user.gssi) + '"></label>' +
       '<label>MCC<input name="mcc" required inputmode="numeric" value="' + escapeHtml(user.mcc) + '"></label>' +
       '<label>MNC<input name="mnc" required inputmode="numeric" value="' + escapeHtml(user.mnc) + '"></label>' +
-      '<label>Name / Label<input name="label" maxlength="30" value="' + escapeHtml(user.label || "") + '"></label>' +
+      '<label>ISSI alias (global)<input name="label" maxlength="30" value="' + escapeHtml(user.label || "") + '"></label>' +
       '<label>Last seen<input name="last_seen" placeholder="DD/MM/YYYY hh:mm:ss AM" value="' + escapeHtml(user.last_seen || "") + '"></label>' +
       '<div class="form-actions"><button type="submit" class="primary">Save changes</button>' +
       '<span class="muted small" data-user-form-message></span></div></form></div></td></tr>';
@@ -1647,10 +1647,7 @@
       const gssi = identity.gssi;
       const issi = identity.issi;
       const user = state.users.find(item =>
-        String(item.issi) === issi &&
-        (!item.gssi || String(item.gssi) === gssi) &&
-        (!file.mcc || String(item.mcc) === file.mcc) &&
-        (!file.mnc || String(item.mnc) === file.mnc)
+        String(item.issi) === issi && Boolean(item.label)
       );
       const group = state.groups.find(item =>
         String(item.gssi) === gssi &&

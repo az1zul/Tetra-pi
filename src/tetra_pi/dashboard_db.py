@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -158,6 +158,41 @@ def _connect(database: str | Path) -> sqlite3.Connection:
     return connection
 
 
+def _radio_last_seen_rank(value: object) -> tuple[int, float, str]:
+    raw = str(value or "").strip()
+    if not raw:
+        return (0, 0.0, "")
+    for pattern in ("%d/%m/%Y %I:%M:%S %p", "%d/%m/%Y %H:%M:%S"):
+        try:
+            return (2, datetime.strptime(raw, pattern).timestamp(), raw)
+        except ValueError:
+            pass
+    try:
+        return (2, datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp(), raw)
+    except ValueError:
+        return (1, 0.0, raw)
+
+
+def _synchronize_radio_user_aliases(connection: sqlite3.Connection) -> None:
+    rows = connection.execute(
+        "SELECT rowid, issi, label, last_seen FROM radio_users ORDER BY rowid"
+    ).fetchall()
+    canonical: dict[str, tuple[tuple[tuple[int, float, str], int], str]] = {}
+    for row in rows:
+        label = str(row["label"] or "")
+        if not label.strip():
+            continue
+        issi = str(row["issi"])
+        rank = (_radio_last_seen_rank(row["last_seen"]), int(row["rowid"]))
+        current = canonical.get(issi)
+        if current is None or rank >= current[0]:
+            canonical[issi] = (rank, label)
+    connection.executemany(
+        "UPDATE radio_users SET label=? WHERE issi=?",
+        [(label, issi) for issi, (_, label) in canonical.items()],
+    )
+
+
 def initialize_database(
     database: str | Path,
     *,
@@ -235,6 +270,7 @@ def initialize_database(
                 WHERE g.last_seen IS NULL
                 """
             )
+            _synchronize_radio_user_aliases(connection)
         if mcc_text is not None:
             existing = connection.execute(
                 "SELECT COUNT(*) FROM mcc_reference"
@@ -403,6 +439,10 @@ def upsert_radio_user(
             """,
             (issi, gssi, mcc, mnc, label, last_seen),
         )
+        connection.execute(
+            "UPDATE radio_users SET label=? WHERE issi=?",
+            (label, issi),
+        )
 
 
 def delete_radio_user(
@@ -502,6 +542,12 @@ def import_ttt_records(
     groups = parse_gssi(gssi_text) if gssi_text is not None else None
     users = parse_ssi(ssi_text) if ssi_text is not None else None
     rec_gssis = parse_rec_gssi(rec_gssi_text) if rec_gssi_text is not None else None
+    user_aliases: dict[str, str] = {}
+    for record in users or []:
+        if record.label.strip():
+            user_aliases[record.issi] = record.label
+        else:
+            user_aliases.setdefault(record.issi, "")
     mcc_records = parse_mcc(mcc_text) if mcc_text is not None else None
     status_codes = parse_status_codes(status_codes_text) if status_codes_text is not None else None
     unknown_protocols = (
@@ -535,9 +581,13 @@ def import_ttt_records(
                     last_seen=excluded.last_seen
                 """,
                 [
-                    (r.issi, r.gssi, r.mcc, r.mnc, r.label, r.last_seen)
+                    (r.issi, r.gssi, r.mcc, r.mnc, user_aliases[r.issi], r.last_seen)
                     for r in users
                 ],
+            )
+            connection.executemany(
+                "UPDATE radio_users SET label=? WHERE issi=?",
+                [(label, issi) for issi, label in user_aliases.items()],
             )
         if rec_gssis is not None:
             connection.execute("DELETE FROM recording_groups")
