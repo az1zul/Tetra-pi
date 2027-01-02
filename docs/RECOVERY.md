@@ -52,13 +52,19 @@ berjaya di-restart.
    `stale_since`.
 3. Selepas STALE berterusan 5 minit, cubaan pertama direkodkan sebelum
    `systemctl restart tetra-pi.service` dijalankan.
+   Cubaan pertama hanya restart proses supaya gangguan kecil tidak melibatkan
+   perkakasan.
 4. Selepas restart, watchdog mengabaikan STALE sehingga tempoh grace tamat.
    Ia juga tidak menggunakan timestamp sync lama daripada sebelum restart
    sebagai bukti baru.
 5. Jika masih STALE, watchdog menunggu cooldown dan mengumpul 5 minit STALE
    berterusan yang baharu sebelum cubaan seterusnya.
-6. Selepas tiga cubaan, state menjadi LOCKOUT.
-7. LOCKED stabil atau reset manual membuka semula kitaran.
+6. Cubaan kedua dan ketiga menggunakan eskalasi perkakasan: servis dihentikan,
+   helper root terkawal membuka RTL-SDR device 0 dengan `rtl_test` selama lima
+   saat untuk reset tuner/USB, kemudian servis dimulakan semula. Jika helper
+   gagal, trap shell tetap cuba memulakan semula servis.
+7. Selepas tiga cubaan, state menjadi LOCKOUT.
+8. LOCKED stabil atau reset manual membuka semula kitaran.
 
 Kegagalan perintah restart tetap dikira sebagai cubaan. Ini mengelakkan watchdog
 mencuba berulang kali apabila konfigurasi systemd atau sudo rosak. Fail state
@@ -71,14 +77,18 @@ Installer memasang:
 - `tetra-pi-recovery.service` — satu semakan oneshot sebagai pengguna
   `tetra-pi`;
 - `tetra-pi-recovery.timer` — mencetuskan semakan setiap 30 saat;
+- `/usr/local/libexec/tetra-pi-recover-receiver` — helper milik root yang
+  menghentikan servis, reset RTL-SDR device 0 dan memulakan servis semula;
 - `/etc/sudoers.d/tetra-pi-recovery` — hanya membenarkan pengguna
-  `tetra-pi` menjalankan:
+  `tetra-pi` menjalankan dua arahan tetap:
 
 ```text
 /usr/bin/systemctl restart tetra-pi.service
+/usr/local/libexec/tetra-pi-recover-receiver
 ```
 
-Watchdog tidak diberi akses root umum dan tidak boleh me-restart servis lain.
+Watchdog tidak diberi akses root umum, tidak menerima argumen shell daripada
+state file dan tidak boleh me-restart servis lain.
 Unit watchdog tidak menggunakan `NoNewPrivileges` atau `RestrictSUIDSGID`
 kerana ia memerlukan peraturan sudo yang sempit tersebut.
 
@@ -113,7 +123,9 @@ systemctl list-timers tetra-pi-recovery.timer --no-pager
 ## Had pengesahan
 
 Ujian unit mengesahkan state machine, persistence, cooldown, lockout,
-`NO LOCK`, `UNKNOWN`, kegagalan restart dan state rosak. Pengesahan pada
-Raspberry Pi diperlukan untuk mengesahkan peraturan sudo, unit systemd dan
-keberkesanan restart terhadap kegagalan RTL-SDR atau decoder sebenar.
+`NO LOCK`, `UNKNOWN`, kegagalan restart, eskalasi reset RTL-SDR dan state
+rosak. Pada production Raspberry Pi, `rtl_test -d 0` mengesahkan dongle masih
+membaca sampel; selepas device dibuka dan ditutup melalui helper reset, sync
+baharu terus dihasilkan dan status kembali LOCKED. Ujian gangguan fizikal yang
+berpanjangan masih perlu dilakukan sebagai soak test.
 

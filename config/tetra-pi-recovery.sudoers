@@ -1,3 +1,5 @@
-# Allow the Tetra-pi recovery watchdog to restart only tetra-pi.service.
+# Allow the Tetra-pi recovery watchdog to restart only tetra-pi.service
+# or invoke the root-owned RTL-SDR reset helper.
 tetra-pi ALL=(root) NOPASSWD: /usr/bin/systemctl restart tetra-pi.service
+tetra-pi ALL=(root) NOPASSWD: /usr/local/libexec/tetra-pi-recover-receiver
 

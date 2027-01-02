@@ -5,8 +5,10 @@
 - Headless-first; no graphical desktop required.
 - systemd manages lifecycle, restart policy and shutdown.
 - A separate stale-lock recovery timer reads receiver sync telemetry and can
-  restart only tetra-pi.service through a narrow sudo rule. Its persisted state
-  enforces grace, cooldown and lockout so repeated STALE does not create a loop.
+  restart only tetra-pi.service through a narrow sudo rule. Later attempts
+  invoke a root-owned helper that reinitializes RTL-SDR device 0 while the
+  service is stopped. Persisted state enforces grace, cooldown and lockout so
+  repeated STALE does not create a loop.
 - Receiver, Telive signalling, audio conversion and output sinks remain separate.
 - Expose status and useful logs through the CLI and journald.
 - Keep third-party tools external and record their checked-out revisions.

@@ -51,6 +51,8 @@ export PYTHONPATH="/opt/tetra-pi/src${PYTHONPATH:+:$PYTHONPATH}"
 exec /usr/bin/python3 -m tetra_pi.telive_pty "$@"
 SH
 chmod 0755 /usr/local/bin/tetra-pi /usr/local/bin/tplay /usr/local/bin/tetra-pi-telive
+install -d -o root -g root -m 0755 /usr/local/libexec
+install -o root -g root -m 0755 "$ROOT_DIR/scripts/tetra-pi-recover-receiver.sh" /usr/local/libexec/tetra-pi-recover-receiver
 
 install -d -o root -g tetra-pi -m 0750 /etc/tetra-pi
 if [ ! -f /etc/tetra-pi/config.toml ]; then

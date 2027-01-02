@@ -95,8 +95,9 @@ threshold, post-restart grace, exponential cooldown and a three-attempt lockout.
 Existing configurations without a `[recovery]` section default to disabled;
 add the section from `config/config.example.toml` to opt in.
 
-The watchdog receives only one sudo permission: restarting
-`tetra-pi.service`. Check state and reset a lockout with:
+The watchdog receives only two fixed sudo permissions: restarting
+`tetra-pi.service` or invoking the root-owned RTL-SDR reset helper. Check state
+and reset a lockout with:
 
 ```sh
 sudo tetra-pi recovery-status

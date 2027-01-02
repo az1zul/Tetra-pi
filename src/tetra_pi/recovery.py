@@ -33,6 +33,11 @@ RESTART_COMMAND = (
     "restart",
     "tetra-pi.service",
 )
+HARDWARE_RESET_COMMAND = (
+    "/usr/bin/sudo",
+    "-n",
+    "/usr/local/libexec/tetra-pi-recover-receiver",
+)
 
 
 def _utc_now() -> datetime:
@@ -306,19 +311,25 @@ def evaluate_recovery(
                 state.grace_until = _iso(grace_until)
                 state.stale_since = None
                 state.stable_since = None
-                state.last_action = "restart_pending"
+                if attempt_number == 1:
+                    action = "restart"
+                    state.last_action = "restart_pending"
+                    recovery_name = "restart servis"
+                else:
+                    action = "hardware_reset"
+                    state.last_action = "hardware_reset_pending"
+                    recovery_name = "reset RTL-SDR"
                 if attempt_number >= settings.max_attempts:
                     state.lockout = True
                     state.last_message = (
-                        f"Cubaan restart {attempt_number}/{settings.max_attempts}; "
+                        f"Cubaan {recovery_name} {attempt_number}/{settings.max_attempts}; "
                         "had dicapai, masuk LOCKOUT."
                     )
                 else:
                     state.last_message = (
-                        f"Cubaan restart {attempt_number}/{settings.max_attempts}; "
+                        f"Cubaan {recovery_name} {attempt_number}/{settings.max_attempts}; "
                         f"cooldown {int(cooldown)}s."
                     )
-                action = "restart"
 
     elif lock_status == "NO LOCK":
         stale_since = None
@@ -377,12 +388,33 @@ def restart_tetra_pi_service() -> bool:
     return True
 
 
+def reset_tetra_pi_receiver() -> bool:
+    """Reinitialize RTL-SDR device 0 while tetra-pi.service is stopped."""
+    try:
+        result = subprocess.run(
+            list(HARDWARE_RESET_COMMAND),
+            capture_output=True,
+            text=True,
+            timeout=45,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        LOG.error("Reset RTL-SDR gagal dijalankan: %s", exc)
+        return False
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()[-600:]
+        LOG.error("Reset RTL-SDR gagal (%d): %s", result.returncode, detail)
+        return False
+    return True
+
+
 def run_recovery_check(
     settings: RecoveryConfig,
     *,
     now: datetime | None = None,
     sync_status: dict[str, object] | None = None,
     restart_callback: Callable[[], bool] | None = None,
+    reset_callback: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     if not settings.enabled:
         return {
@@ -401,24 +433,33 @@ def run_recovery_check(
     state, action = evaluate_recovery(settings, state, observed, current)
     save_state(settings.state_file, state)
 
-    if action == "restart":
+    if action in {"restart", "hardware_reset"}:
         LOG.warning("%s", state.last_message)
-        callback = restart_callback or restart_tetra_pi_service
-        try:
-            restarted = bool(callback())
-        except Exception as exc:
-            LOG.exception("Restart callback raised: %s", exc)
-            restarted = False
-        if restarted:
-            state.last_action = "restart"
-            state.last_message = (
-                f"Restart diterima; {state.last_message}"
-            )
-            LOG.warning("Restart tetra-pi.service dijalankan: %s", state.last_message)
+        if action == "restart":
+            callback = restart_callback or restart_tetra_pi_service
+            success_action = "restart"
+            failure_action = "restart_failed"
+            success_prefix = "Restart servis diterima"
+            failure_prefix = "Perintah restart gagal"
         else:
-            state.last_action = "restart_failed"
+            callback = reset_callback or reset_tetra_pi_receiver
+            success_action = "hardware_reset"
+            failure_action = "hardware_reset_failed"
+            success_prefix = "Reset RTL-SDR diterima"
+            failure_prefix = "Reset RTL-SDR gagal"
+        try:
+            recovered = bool(callback())
+        except Exception as exc:
+            LOG.exception("Recovery callback raised: %s", exc)
+            recovered = False
+        if recovered:
+            state.last_action = success_action
+            state.last_message = f"{success_prefix}; {state.last_message}"
+            LOG.warning("%s: %s", success_prefix, state.last_message)
+        else:
+            state.last_action = failure_action
             state.last_message = (
-                "Perintah restart gagal; cubaan tetap dikira untuk mengelak gelung. "
+                f"{failure_prefix}; cubaan tetap dikira untuk mengelak gelung. "
                 + state.last_message
             )
             LOG.error("%s", state.last_message)
@@ -531,7 +572,7 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("Konfigurasi tidak sah: %s", exc)
         return 1
     result = run_recovery_check(config.recovery)
-    return 1 if result.get("action") == "restart_failed" else 0
+    return 1 if str(result.get("action", "")).endswith("_failed") else 0
 
 
 if __name__ == "__main__":

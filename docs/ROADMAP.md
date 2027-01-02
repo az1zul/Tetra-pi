@@ -19,7 +19,7 @@ hardware validation or an operational policy.
 - [x] Steady 20 ms PCM pacing into FFmpeg for Icecast output, with configurable stream-only gain (+6.0 dB) and a -1 dBFS peak limiter.
 - [x] Archived recording regeneration with loudness normalization.
 - [x] Fail-closed raw ACELP recorder patch with repeatable build and CI checks.
-- [x] Separate stale-lock recovery watchdog with five-minute continuity, post-restart grace, exponential cooldown, three-attempt lockout, NO LOCK/UNKNOWN suppression and CLI status/reset.
+- [x] Separate stale-lock recovery watchdog with five-minute continuity, post-restart grace, exponential cooldown, service restart on attempt one, RTL-SDR hardware reset escalation on later attempts, three-attempt lockout, NO LOCK/UNKNOWN suppression and CLI status/reset.
 
 ### Dashboard and data
 

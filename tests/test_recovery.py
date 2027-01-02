@@ -115,24 +115,31 @@ class RecoveryPolicyTests(unittest.TestCase):
         state, action = evaluate_recovery(
             self.settings, state, status("STALE"), at(900)
         )
-        self.assertEqual(action, "restart")
+        self.assertEqual(action, "hardware_reset")
         self.assertEqual(len(state.attempts), 2)
         self.assertEqual(state.next_eligible_at, at(2100).isoformat())
 
     def test_three_attempts_trigger_lockout_until_stable_lock(self):
         state = RecoveryState()
-        restart_times = []
+        recovery_actions = []
         current = at(0)
         end = at(2100)
         while current <= end:
             state, action = evaluate_recovery(
                 self.settings, state, status("STALE"), current
             )
-            if action == "restart":
-                restart_times.append(current)
+            if action in {"restart", "hardware_reset"}:
+                recovery_actions.append((action, current))
             current += timedelta(seconds=30)
 
-        self.assertEqual(restart_times, [at(300), at(900), at(2100)])
+        self.assertEqual(
+            recovery_actions,
+            [
+                ("restart", at(300)),
+                ("hardware_reset", at(900)),
+                ("hardware_reset", at(2100)),
+            ],
+        )
         self.assertEqual(len(state.attempts), 3)
         self.assertTrue(state.lockout)
 
@@ -218,6 +225,103 @@ class RecoveryPolicyTests(unittest.TestCase):
         )
         self.assertEqual(result["action"], "startup_grace")
         self.assertEqual(calls, ["attempt"])
+
+    def test_later_attempt_uses_hardware_reset_callback(self):
+        restarts = []
+        resets = []
+
+        def restart_callback():
+            restarts.append("restart")
+            return True
+
+        def reset_callback():
+            resets.append("reset")
+            return True
+
+        first = run_recovery_check(
+            self.settings,
+            now=at(0),
+            sync_status=status("STALE"),
+            restart_callback=restart_callback,
+            reset_callback=reset_callback,
+        )
+        self.assertEqual(first["action"], "stale_monitoring")
+
+        second = run_recovery_check(
+            self.settings,
+            now=at(300),
+            sync_status=status("STALE"),
+            restart_callback=restart_callback,
+            reset_callback=reset_callback,
+        )
+        self.assertEqual(second["action"], "restart")
+        self.assertEqual(restarts, ["restart"])
+        self.assertEqual(resets, [])
+
+        run_recovery_check(
+            self.settings,
+            now=at(420),
+            sync_status=status("STALE"),
+            restart_callback=restart_callback,
+            reset_callback=reset_callback,
+        )
+        run_recovery_check(
+            self.settings,
+            now=at(720),
+            sync_status=status("STALE"),
+            restart_callback=restart_callback,
+            reset_callback=reset_callback,
+        )
+        third = run_recovery_check(
+            self.settings,
+            now=at(900),
+            sync_status=status("STALE"),
+            restart_callback=restart_callback,
+            reset_callback=reset_callback,
+        )
+        self.assertEqual(third["action"], "hardware_reset")
+        self.assertEqual(restarts, ["restart"])
+        self.assertEqual(resets, ["reset"])
+        self.assertEqual(len(third["state"]["attempts"]), 2)
+
+    def test_failed_hardware_reset_is_counted(self):
+        run_recovery_check(
+            self.settings,
+            now=at(0),
+            sync_status=status("STALE"),
+            restart_callback=lambda: True,
+            reset_callback=lambda: True,
+        )
+        run_recovery_check(
+            self.settings,
+            now=at(300),
+            sync_status=status("STALE"),
+            restart_callback=lambda: True,
+            reset_callback=lambda: True,
+        )
+        run_recovery_check(
+            self.settings,
+            now=at(420),
+            sync_status=status("STALE"),
+            restart_callback=lambda: True,
+            reset_callback=lambda: True,
+        )
+        run_recovery_check(
+            self.settings,
+            now=at(720),
+            sync_status=status("STALE"),
+            restart_callback=lambda: True,
+            reset_callback=lambda: True,
+        )
+        result = run_recovery_check(
+            self.settings,
+            now=at(900),
+            sync_status=status("STALE"),
+            restart_callback=lambda: True,
+            reset_callback=lambda: False,
+        )
+        self.assertEqual(result["action"], "hardware_reset_failed")
+        self.assertEqual(len(result["state"]["attempts"]), 2)
 
     def test_successful_restart_and_manual_reset_persist(self):
         calls = []
