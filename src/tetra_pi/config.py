@@ -40,10 +40,25 @@ class ServiceConfig:
 
 
 @dataclass(frozen=True)
+class RecoveryConfig:
+    enabled: bool = False
+    stale_after_seconds: float = 300.0
+    startup_grace_seconds: float = 120.0
+    stable_reset_seconds: float = 90.0
+    cooldown_seconds: float = 600.0
+    cooldown_max_seconds: float = 2400.0
+    max_attempts: int = 3
+    attempt_window_seconds: float = 3600.0
+    sync_log_file: str = "/var/lib/tetra-pi/receiver-sync.log"
+    state_file: str = "/var/lib/tetra-pi/recovery-state.json"
+
+
+@dataclass(frozen=True)
 class AppConfig:
     path: Path
     service: ServiceConfig
     pipelines: tuple[PipelineConfig, ...]
+    recovery: RecoveryConfig = field(default_factory=RecoveryConfig)
 
     @property
     def enabled_pipelines(self) -> tuple[PipelineConfig, ...]:
@@ -57,6 +72,14 @@ def _number(value: Any, key: str, *, minimum: float, maximum: float) -> float:
     if not minimum <= result <= maximum:
         raise ConfigError(f"'{key}' mesti antara {minimum} hingga {maximum}.")
     return result
+
+
+def _integer(value: Any, key: str, *, minimum: int, maximum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigError(f"'{key}' mesti integer.")
+    if not minimum <= value <= maximum:
+        raise ConfigError(f"'{key}' mesti antara {minimum} hingga {maximum}.")
+    return value
 
 
 def load_config(path: str | Path) -> AppConfig:
@@ -98,6 +121,61 @@ def load_config(path: str | Path) -> AppConfig:
             "'service.restart_delay_max_seconds' tidak boleh lebih kecil daripada "
             "'service.restart_delay_seconds'."
         )
+
+    recovery_raw = raw.get("recovery", {})
+    if not isinstance(recovery_raw, dict):
+        raise ConfigError("Bahagian [recovery] mesti berbentuk table TOML.")
+    recovery_enabled = recovery_raw.get("enabled", False)
+    if not isinstance(recovery_enabled, bool):
+        raise ConfigError("'recovery.enabled' mesti true atau false.")
+    recovery = RecoveryConfig(
+        enabled=recovery_enabled,
+        stale_after_seconds=_number(
+            recovery_raw.get("stale_after_seconds", 300),
+            "recovery.stale_after_seconds", minimum=30, maximum=86400,
+        ),
+        startup_grace_seconds=_number(
+            recovery_raw.get("startup_grace_seconds", 120),
+            "recovery.startup_grace_seconds", minimum=0, maximum=86400,
+        ),
+        stable_reset_seconds=_number(
+            recovery_raw.get("stable_reset_seconds", 90),
+            "recovery.stable_reset_seconds", minimum=1, maximum=86400,
+        ),
+        cooldown_seconds=_number(
+            recovery_raw.get("cooldown_seconds", 600),
+            "recovery.cooldown_seconds", minimum=1, maximum=86400,
+        ),
+        cooldown_max_seconds=_number(
+            recovery_raw.get("cooldown_max_seconds", 2400),
+            "recovery.cooldown_max_seconds", minimum=1, maximum=604800,
+        ),
+        max_attempts=_integer(
+            recovery_raw.get("max_attempts", 3),
+            "recovery.max_attempts", minimum=1, maximum=20,
+        ),
+        attempt_window_seconds=_number(
+            recovery_raw.get("attempt_window_seconds", 3600),
+            "recovery.attempt_window_seconds", minimum=60, maximum=604800,
+        ),
+        sync_log_file=str(recovery_raw.get(
+            "sync_log_file", "/var/lib/tetra-pi/receiver-sync.log"
+        )),
+        state_file=str(recovery_raw.get(
+            "state_file", "/var/lib/tetra-pi/recovery-state.json"
+        )),
+    )
+    if recovery.cooldown_max_seconds < recovery.cooldown_seconds:
+        raise ConfigError(
+            "'recovery.cooldown_max_seconds' tidak boleh lebih kecil daripada "
+            "'recovery.cooldown_seconds'."
+        )
+    for key, value in (
+        ("sync_log_file", recovery.sync_log_file),
+        ("state_file", recovery.state_file),
+    ):
+        if not value or not value.startswith("/"):
+            raise ConfigError(f"'recovery.{key}' mesti laluan mutlak.")
 
     pipelines_raw = raw.get("pipelines", [])
     if not isinstance(pipelines_raw, list):
@@ -187,7 +265,12 @@ def load_config(path: str | Path) -> AppConfig:
             sync_log_file=sync_log_file,
         ))
 
-    return AppConfig(path=config_path, service=service, pipelines=tuple(pipelines))
+    return AppConfig(
+        path=config_path,
+        service=service,
+        pipelines=tuple(pipelines),
+        recovery=recovery,
+    )
 
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")

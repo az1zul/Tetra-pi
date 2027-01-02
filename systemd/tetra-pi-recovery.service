@@ -1,0 +1,22 @@
+[Unit]
+Description=Tetra-pi stale receiver recovery watchdog
+After=tetra-pi.service
+
+[Service]
+Type=oneshot
+User=tetra-pi
+Group=tetra-pi
+WorkingDirectory=/var/lib/tetra-pi
+Environment=PYTHONPATH=/opt/tetra-pi/src
+ExecStart=/usr/bin/python3 -m tetra_pi.recovery --config /etc/tetra-pi/config.toml
+TimeoutStartSec=60
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tetra-pi
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryMax=64M
+

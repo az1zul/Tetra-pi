@@ -142,6 +142,63 @@ sync_log_file = "/tmp/receiver-sync.log"
         with self.assertRaisesRegex(ConfigError, "serentak"):
             load_config(path)
 
+    def test_recovery_defaults_disabled_when_section_missing(self):
+        path = self.write_config('''
+[service]
+log_level = "INFO"
+''')
+        config = load_config(path)
+        self.assertFalse(config.recovery.enabled)
+        self.assertEqual(config.recovery.stale_after_seconds, 300.0)
+        self.assertEqual(config.recovery.max_attempts, 3)
+        self.assertEqual(validate_config(config), [])
+
+    def test_recovery_section_is_loaded_and_validated(self):
+        path = self.write_config('''
+[recovery]
+enabled = true
+stale_after_seconds = 180
+startup_grace_seconds = 60
+stable_reset_seconds = 45
+cooldown_seconds = 300
+cooldown_max_seconds = 1200
+max_attempts = 2
+attempt_window_seconds = 1800
+sync_log_file = "/tmp/tetra-sync.log"
+state_file = "/tmp/tetra-recovery.json"
+''')
+        config = load_config(path)
+        self.assertTrue(config.recovery.enabled)
+        self.assertEqual(config.recovery.stale_after_seconds, 180.0)
+        self.assertEqual(config.recovery.startup_grace_seconds, 60.0)
+        self.assertEqual(config.recovery.stable_reset_seconds, 45.0)
+        self.assertEqual(config.recovery.cooldown_seconds, 300.0)
+        self.assertEqual(config.recovery.cooldown_max_seconds, 1200.0)
+        self.assertEqual(config.recovery.max_attempts, 2)
+        self.assertEqual(config.recovery.attempt_window_seconds, 1800.0)
+        self.assertEqual(validate_config(config), [])
+
+    def test_recovery_rejects_invalid_cooldown_and_attempts(self):
+        cases = (
+            '''[recovery]
+enabled = true
+cooldown_seconds = 900
+cooldown_max_seconds = 600
+''',
+            '''[recovery]
+enabled = true
+max_attempts = 0
+''',
+            '''[recovery]
+enabled = true
+state_file = "relative.json"
+''',
+        )
+        for content in cases:
+            with self.subTest(content=content):
+                path = self.write_config(content)
+                with self.assertRaises(ConfigError):
+                    load_config(path)
 
 if __name__ == "__main__":
     unittest.main()

@@ -228,6 +228,7 @@ dipulihkan.
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now tetra-pi-log-cleanup.timer
+sudo systemctl enable --now tetra-pi-recovery.timer
 sudo systemctl enable --now tetra-pi.service tetra-pi-events.service
 sudo systemctl enable --now tetra-pi-dashboard.service
 ```
@@ -235,10 +236,11 @@ sudo systemctl enable --now tetra-pi-dashboard.service
 ## 11. Sahkan pemasangan
 
 ```sh
-systemctl is-active tetra-pi.service tetra-pi-events.service tetra-pi-dashboard.service tetra-pi-log-cleanup.timer
+systemctl is-active tetra-pi.service tetra-pi-events.service tetra-pi-dashboard.service tetra-pi-log-cleanup.timer tetra-pi-recovery.timer
 curl -sS -o /dev/null -w 'dashboard-http=%{http_code}\n' http://127.0.0.1:8766/
 sudo sqlite3 /var/lib/tetra-pi/dashboard.sqlite3 'PRAGMA quick_check;'
 sudo tetra-pi status
+sudo tetra-pi recovery-status
 ```
 
 Semua unit mestilah `active`, HTTP mestilah `200` dan `quick_check` mestilah `ok`.

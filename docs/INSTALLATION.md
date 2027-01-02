@@ -87,6 +87,24 @@ sudo tetra-pi status
 sudo tetra-pi logs
 ```
 
+## Stale-lock recovery watchdog
+
+The installer also installs and enables `tetra-pi-recovery.timer`. The example
+configuration enables `[recovery]` with a five-minute continuous STALE
+threshold, post-restart grace, exponential cooldown and a three-attempt lockout.
+Existing configurations without a `[recovery]` section default to disabled;
+add the section from `config/config.example.toml` to opt in.
+
+The watchdog receives only one sudo permission: restarting
+`tetra-pi.service`. Check state and reset a lockout with:
+
+```sh
+sudo tetra-pi recovery-status
+sudo tetra-pi recovery-reset
+```
+
+See [recovery watchdog](RECOVERY.md) for the state machine and safety limits.
+
 ## Current limitations
 
 - Hardware results depend on the Raspberry Pi model, audio HAT/ALSA device, RTL-SDR power and the separately installed ETSI codec binaries.

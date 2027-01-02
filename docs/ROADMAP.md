@@ -19,6 +19,7 @@ hardware validation or an operational policy.
 - [x] Steady 20 ms PCM pacing into FFmpeg for Icecast output, with configurable stream-only gain (+6.0 dB) and a -1 dBFS peak limiter.
 - [x] Archived recording regeneration with loudness normalization.
 - [x] Fail-closed raw ACELP recorder patch with repeatable build and CI checks.
+- [x] Separate stale-lock recovery watchdog with five-minute continuity, post-restart grace, exponential cooldown, three-attempt lockout, NO LOCK/UNKNOWN suppression and CLI status/reset.
 
 ### Dashboard and data
 
@@ -60,6 +61,8 @@ hardware validation or an operational policy.
   log rotation, backup and disk usage.
 - [ ] Exercise RTL-SDR USB disconnect/reconnect and power-loss recovery on the
   target Pi hardware.
+- [ ] Soak-test the recovery watchdog against genuine RTL-SDR or decoder hangs
+  and confirm that systemd restart, cooldown and lockout behave on the Pi.
 - [ ] Rehearse a full production restore from backup and record recovery time.
 
 ## Candidate work for the next release

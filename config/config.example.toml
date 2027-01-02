@@ -7,6 +7,24 @@ shutdown_timeout_seconds = 10
 restart_delay_seconds = 2
 restart_delay_max_seconds = 30
 
+# Separate watchdog that restarts tetra-pi.service only after the receiver has
+# remained STALE continuously for stale_after_seconds. NO LOCK and UNKNOWN never
+# trigger a restart. Attempts are capped within attempt_window_seconds; cooldown
+# doubles after each attempt up to cooldown_max_seconds; reaching max_attempts
+# enters LOCKOUT until LOCKED is stable for stable_reset_seconds or an operator
+# runs "sudo tetra-pi recovery-reset".
+[recovery]
+enabled = true
+stale_after_seconds = 300
+startup_grace_seconds = 120
+stable_reset_seconds = 90
+cooldown_seconds = 600
+cooldown_max_seconds = 2400
+max_attempts = 3
+attempt_window_seconds = 3600
+sync_log_file = "/var/lib/tetra-pi/receiver-sync.log"
+state_file = "/var/lib/tetra-pi/recovery-state.json"
+
 # Telive must start first and open its UDP port before the SDR pipeline runs.
 # Keep all pipelines disabled until all dependencies are installed and checked.
 [[pipelines]]

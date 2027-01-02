@@ -1,0 +1,3 @@
+# Allow the Tetra-pi recovery watchdog to restart only tetra-pi.service.
+tetra-pi ALL=(root) NOPASSWD: /usr/bin/systemctl restart tetra-pi.service
+

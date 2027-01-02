@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes.util
+import json
 import logging
 import os
 import shutil
@@ -27,7 +28,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="Laluan fail konfigurasi TOML.")
     parser.add_argument("--version", action="version", version=f"tetra-pi {__version__}")
     sub = parser.add_subparsers(dest="action", required=True)
-    for action in ("validate", "doctor", "daemon", "start", "stop", "restart", "status", "logs", "config"):
+    for action in (
+        "validate", "doctor", "daemon", "start", "stop", "restart", "status",
+        "logs", "config", "recovery-status", "recovery-reset",
+    ):
         command = sub.add_parser(action)
         if action == "logs":
             command.add_argument("-n", "--lines", type=int, default=100, help="Bilangan baris log awal.")
@@ -128,6 +132,17 @@ def main(argv: list[str] | None = None) -> int:
     config = _load(args.config)
     if config is None:
         return 2
+    if args.action == "recovery-status":
+        from .recovery import recovery_status
+
+        print(json.dumps(recovery_status(config.recovery), indent=2, sort_keys=True))
+        return 0
+    if args.action == "recovery-reset":
+        from .recovery import reset_recovery_state
+
+        state_path = reset_recovery_state(config.recovery)
+        print(f"Recovery state ditetapkan semula: {state_path}")
+        return 0
     if args.action == "validate":
         errors = validate_config(config)
         if errors:

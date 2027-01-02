@@ -71,9 +71,17 @@ install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-events.service" /etc
 install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-dashboard.service" /etc/systemd/system/tetra-pi-dashboard.service
 install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-log-cleanup.service" /etc/systemd/system/tetra-pi-log-cleanup.service
 install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-log-cleanup.timer" /etc/systemd/system/tetra-pi-log-cleanup.timer
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-recovery.service" /etc/systemd/system/tetra-pi-recovery.service
+install -o root -g root -m 0644 "$ROOT_DIR/systemd/tetra-pi-recovery.timer" /etc/systemd/system/tetra-pi-recovery.timer
 install -o root -g root -m 0644 "$ROOT_DIR/config/logrotate.tetra-pi" /etc/logrotate.d/tetra-pi
+if command -v visudo >/dev/null 2>&1; then
+  visudo -cf "$ROOT_DIR/config/tetra-pi-recovery.sudoers" >/dev/null
+fi
+install -d -o root -g root -m 0755 /etc/sudoers.d
+install -o root -g root -m 0440 "$ROOT_DIR/config/tetra-pi-recovery.sudoers" /etc/sudoers.d/tetra-pi-recovery
 systemctl daemon-reload
 systemctl enable --now tetra-pi-log-cleanup.timer
+systemctl enable --now tetra-pi-recovery.timer
 
 echo "Tetra-pi dipasang. Dashboard kekal dinyahaktifkan."
 echo "1. Edit /etc/tetra-pi/config.toml"
@@ -82,3 +90,5 @@ echo "3. Untuk Icecast, edit /etc/tetra-pi/icecast.env dan config.toml."
 echo "4. Beri akses USB RTL-SDR kepada tetra-pi melalui udev rule khusus peranti."
 echo "5. Selepas konfigurasi sah: sudo systemctl enable --now tetra-pi.service tetra-pi-events.service"
 echo "6. Dashboard pilihan: sudo systemctl enable --now tetra-pi-dashboard.service"
+echo "7. Semak pemulihan STALE: sudo tetra-pi recovery-status"
+echo "8. Reset lockout pemulihan: sudo tetra-pi recovery-reset"

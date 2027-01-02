@@ -13,7 +13,7 @@ This release includes:
 - TTT-compatible GSSI, SSI, REC GSSI, MCC, status-code and unknown-protocol import/export.
 - Dual-usage stereo playback, normalized recording archives and steady real-time Icecast output pacing.
 - Recording archive search, sorting, stars, comments, sizes, older-than-days selection and a bounded 10-file join operation.
-- Repeatable Telive raw ACELP recorder integration, dashboard memory protection, bounded logs and automated tests.
+- Repeatable Telive raw ACELP recorder integration, bounded stale-lock recovery, dashboard memory protection, bounded logs and automated tests.
 
 ## Quick start
 
@@ -38,7 +38,7 @@ sudo tetra-pi status
 sudo tetra-pi logs
 ```
 
-The call collector stores call lifecycle rows and a single network-context row. It does not store raw decoded frames. The web dashboard is optional and remains disabled after installation; install its dependencies with `pip install '.[dashboard]'` in the dashboard virtual environment before enabling it. A three-hour cleanup timer removes any closed legacy receiver log.
+The call collector stores call lifecycle rows and a single network-context row. It does not store raw decoded frames. The web dashboard is optional and remains disabled after installation; install its dependencies with `pip install '.[dashboard]'` in the dashboard virtual environment before enabling it. A three-hour cleanup timer removes any closed legacy receiver log. A separate recovery watchdog can restart `tetra-pi.service` safely after a sustained STALE lock; see [recovery watchdog](docs/RECOVERY.md).
 
 ## Receiver lock status
 
@@ -75,6 +75,8 @@ tetra-pi stop
 tetra-pi restart
 tetra-pi status
 tetra-pi logs
+tetra-pi recovery-status
+tetra-pi recovery-reset
 tetra-pi daemon   # used by systemd
 ```
 
@@ -87,7 +89,7 @@ tetra-pi daemon   # used by systemd
 
 The receive path is `tetra-rtlsdr | tetra-rx`. The decoder sends signalling to Telive over UDP. Telive passes ACELP voice frames to the replacement `tplay` command, which decodes them to PCM and routes audio to ALSA and, optionally, Icecast.
 
-See [installation](docs/INSTALLATION.md), [production reinstall manual](docs/REINSTALL-PRODUCTION.md), [Groups, GSSI discovery and TTT compatibility](docs/GROUPS.md), [dashboard memory protection](docs/MEMORY-LIMITS.md), [raw ACELP recorder](docs/RAW-ACELP-RECORDER.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), [changelog](CHANGELOG.md), and [roadmap](docs/ROADMAP.md).
+See [installation](docs/INSTALLATION.md), [production reinstall manual](docs/REINSTALL-PRODUCTION.md), [Groups, GSSI discovery and TTT compatibility](docs/GROUPS.md), [dashboard memory protection](docs/MEMORY-LIMITS.md), [raw ACELP recorder](docs/RAW-ACELP-RECORDER.md), [architecture](docs/ARCHITECTURE.md), [dependency evaluation](docs/DEPENDENCIES.md), [audio pipeline](docs/AUDIO-PIPELINE.md), [recovery watchdog](docs/RECOVERY.md), [changelog](CHANGELOG.md), and [roadmap](docs/ROADMAP.md).
 
 ## Legal and licensing
 
